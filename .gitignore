@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+.venv/
+dist/
+
+# Coverage reports
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Local settings
+.env
+
+# IDE
+.idea/
+.vscode/
+.zed/

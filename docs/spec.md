@@ -21,7 +21,7 @@
 
 | MR | Что входит | Что можно проверить после |
 | --- | --- | --- |
-| 📋 а3.1 | Каркас сервера: `pyproject.toml`, настройки линтеров и pytest, `Makefile` для Python, git-хуки, CI; обязательный `FIDEM_DASHBOARD_TOKEN`, `/health` | Без токена сервер не стартует, `/health` отвечает 200 |
+| ✅ а3.1 | Каркас сервера: `pyproject.toml`, настройки линтеров и pytest, `Makefile` для Python, git-хуки, CI; обязательный `FIDEM_DASHBOARD_TOKEN`, `/health` | Без токена сервер не стартует, `/health` отвечает 200 |
 | 📋 а3.2 | Подключение агента и реестр | Агенты `examples/webapp` появляются в реестре и исчезают из него |
 | 📋 а3.3 | Канал фронта | Сервер готов: клиент получает снимки реестра и манифесты |
 | 📋 а4.1 | Каркас фронта: Vite-проект, линтеры, Vitest, shadcn/ui, маршруты-заглушки, `make types` с проверкой в CI, `make dev` | Фронт собирается, типы протокола сгенерированы |
@@ -78,21 +78,26 @@
 class Registry(TypedDict):
     applications: Sequence[Application]  # по имени
 
+
 class Application(TypedDict):
     name: str
     versions: Sequence[Version]  # по строке версии
+
 
 class Version(TypedDict):
     version: str
     roles: Sequence[Role]  # по имени
 
+
 class Role(TypedDict):
     name: str
     manifests: Sequence[RoleManifest]  # по числу инстансов, от большего
 
+
 class RoleManifest(TypedDict):
     hash: str
     instances: Sequence[Instance]  # по ID
+
 
 class Instance(TypedDict):
     id: str  # hostname:pid
@@ -104,12 +109,14 @@ class Instance(TypedDict):
 ### Статика и служебные адреса
 
 - **Фронт.** Сервер раздаёт собранный фронт: файлы из `/assets/`, а на любой другой GET-запрос, кроме `/agent`, `/api` и `/health`, — `index.html`, чтобы маршруты фронта открывались по прямой ссылке.
-- **`/health`** отвечает 200 и служит пробой для Docker и Kubernetes.
+- **`/health`** отвечает 200 с телом `ok` и служит пробой для Docker и Kubernetes.
 
 ### Конфигурация и развёртывание
 
-- **`FIDEM_DASHBOARD_TOKEN`** обязателен: без него сервер не стартует.
-- **Образ** запускает uvicorn на `0.0.0.0:8000`. Размер входящего сообщения — до 16 МиБ, сжатие permessage-deflate включено. Это умолчания uvicorn, но сервер задаёт их явно, чтобы не зависеть от смены умолчаний.
+- **Запуск** — `python -m fidem_dashboard`. Если настройки неверны, сервер не стартует: пишет причину одной строкой в stderr и завершается с кодом 1.
+- **`FIDEM_DASHBOARD_TOKEN`** обязателен.
+- **`FIDEM_DASHBOARD_HOST` и `FIDEM_DASHBOARD_PORT`** задают адрес uvicorn, по умолчанию `0.0.0.0` и `8000`. Порт — целое от 1 до 65535. Пустая переменная считается незаданной, как и пустой токен.
+- **WebSocket.** Размер входящего сообщения — до 16 МиБ, сжатие permessage-deflate включено. Это умолчания uvicorn, но сервер задаёт их явно, чтобы не зависеть от смены умолчаний.
 - **Reverse proxy.** Прокси с авторизацией пользователей, например oauth2-proxy, пропускает `/agent` без неё: агенты предъявляют токен. `/api`, `/health` и статика идут через авторизацию. Прокси передаёт серверу исходный `Host`, иначе проверка `Origin` отклонит фронт.
 
 ## Фронтенд
@@ -191,8 +198,10 @@ docs/spec.md
 | --- | --- |
 | `make install` | Ставит зависимости сервера и фронта и git-хуки |
 | `make format` | ruff fix и format, Prettier |
-| `make lint` | ruff, basedpyright, ESLint, `tsc --noEmit`; предупреждения тоже валят проверку |
+| `make lint` | Все проверки git-хуков (`prek.toml`): ruff, basedpyright, deptry, `uv lock --check`, ESLint, `tsc --noEmit`, проверки файлов; предупреждения тоже валят проверку |
 | `make test` | pytest и Vitest |
+| `make test-cov` | HTML-отчёт о покрытии сервера в `htmlcov/`, у каждой строки — тесты, которые её выполняют |
+| `make test-ci` | Тесты сервера с отчётом о покрытии для CI, падают ниже 90% |
 | `make types` | Генерирует TypeScript-типы протокола |
 | `make dev` | uvicorn с перезагрузкой и Vite dev server, который проксирует `/agent` и `/api` на uvicorn |
 | `make image` | Собирает Docker-образ |
@@ -253,7 +262,7 @@ docs/spec.md
 
 ### CI
 
-Линтеры, тесты сервера и фронта, свежесть файла типов и сборка образа.
+Линтеры, тесты сервера и фронта, отправка покрытия сервера в Codecov, свежесть файла типов и сборка образа.
 
 ## Открытое
 

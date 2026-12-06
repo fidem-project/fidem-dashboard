@@ -1,0 +1,75 @@
+default_install_hook_types = ["pre-commit", "commit-msg"]
+default_stages = ["pre-commit"]
+
+# Built into prek, so the hooks need no download.
+[[repos]]
+repo = "builtin"
+hooks = [
+    { id = "check-merge-conflict" },
+    { id = "check-added-large-files" },
+    { id = "detect-private-key" },
+    { id = "check-case-conflict" },
+    { id = "check-yaml" },
+    { id = "check-toml" },
+    { id = "end-of-file-fixer" },
+    { id = "trailing-whitespace", args = ["--markdown-linebreak-ext=md"] },
+    { id = "mixed-line-ending", args = ["--fix=lf"] },
+    { id = "check-executables-have-shebangs" },
+    { id = "check-shebang-scripts-are-executable" },
+    { id = "no-commit-to-branch" },
+]
+
+[[repos]]
+repo = "builtin"
+
+[[repos.hooks]]
+id = "require-pattern"
+name = "conventional commit message"
+description = "The message starts with <type>[(<scope>)][!]: , the type is feat, fix, chore, refactor, test, docs, ci, build, perf, style or revert"
+stages = ["commit-msg"]
+args = [
+    "--multiline",
+    '\A((feat|fix|chore|refactor|test|docs|ci|build|perf|style|revert)(\([\w./-]+\))?!?: \S|Merge |Revert "|(fixup|squash|amend)! )',
+]
+
+# The tools run through uv, so their versions come from uv.lock and are not repeated here.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "uv-lock"
+name = "uv lock --check"
+entry = "uv lock --check"
+language = "system"
+files = '^(pyproject\.toml|uv\.lock)$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "ruff-check"
+name = "ruff check"
+entry = "uv run ruff check --fix --force-exclude"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "ruff format"
+entry = "uv run ruff format --force-exclude"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "basedpyright"
+name = "basedpyright"
+entry = "uv run basedpyright"
+language = "system"
+types_or = ["python", "pyi"]
+pass_filenames = false
+
+[[repos.hooks]]
+id = "deptry"
+name = "deptry"
+entry = "uv run deptry src"
+language = "system"
+files = '\.pyi?$|^(pyproject\.toml|uv\.lock)$'
+pass_filenames = false

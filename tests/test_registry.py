@@ -78,7 +78,7 @@ async def test_removes_disconnected_instance_with_its_role_version_application_a
         await wait_for_registry(one_instance(fidem, pid=1))
 
     await wait_for_registry(snapshot())
-    assert not registry.has_manifest(manifest_hash(fidem))
+    assert registry.manifest(manifest_hash(fidem)) is None
 
 
 async def test_keeps_manifest_while_instance_of_other_version_runs_it(
@@ -103,14 +103,14 @@ async def test_keeps_manifest_while_instance_of_other_version_runs_it(
                 application(APPLICATION, version("2.0.0", role(ROLE, manifest(manifest_hash(new), instance_id(1)))))
             ),
         )
-        assert registry.has_manifest(manifest_hash(new))
+        assert registry.manifest(manifest_hash(new)) is not None
 
 
 def test_keeps_new_instance_when_replaced_one_is_removed(registry: Registry) -> None:
     old = make_instance(role="worker")
     new = make_instance(role=ROLE)
     registry.add(old, EMPTY_MANIFEST)
-    registry.add(new, None)
+    registry.add(new, EMPTY_MANIFEST)
 
     registry.remove(old)
 

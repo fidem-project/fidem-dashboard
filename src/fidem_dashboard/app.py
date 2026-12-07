@@ -9,6 +9,7 @@ from uvicorn import Config, Server
 from uvicorn.config import LOGGING_CONFIG
 
 from fidem_dashboard.agent import AgentEndpoint, AgentTimeouts
+from fidem_dashboard.api import ApiEndpoint
 from fidem_dashboard.registry import Registry
 
 __all__ = [
@@ -43,7 +44,14 @@ def create_server(app: Starlette, *, host: str, port: int) -> Server:
 
 def create_app(*, token: str, registry: Registry, agent_timeouts: AgentTimeouts) -> Starlette:
     agents = AgentEndpoint(token=token, registry=registry, timeouts=agent_timeouts)
-    return Starlette(routes=[Route("/health", _health), WebSocketRoute("/agent", agents.serve)])
+    api = ApiEndpoint(registry=registry)
+    return Starlette(
+        routes=[
+            Route("/health", _health),
+            WebSocketRoute("/agent", agents.serve),
+            WebSocketRoute("/api", api.serve),
+        ],
+    )
 
 
 async def _health(_request: Request) -> PlainTextResponse:

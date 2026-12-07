@@ -1,0 +1,111 @@
+"""JSON-RPC 2.0 over WebSocket, the same for agents and the frontend.
+
+A message the peer of this version never sends breaks the protocol, and the server closes the connection with code
+1002 instead of answering with an error.
+"""
+
+from collections.abc import Awaitable, Mapping
+from contextlib import suppress
+from logging import getLogger
+from typing import Any, Final
+
+from fidem.ext.dashboard.protocol import INVALID_PARAMS, METHOD_NOT_FOUND, ErrorResponse, RequestId
+from msgspec import DecodeError
+from msgspec.json import decode, encode
+from starlette.status import WS_1002_PROTOCOL_ERROR
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+__all__ = [
+    "Message",
+    "ProtocolError",
+    "client_address",
+    "error_response",
+    "invalid_params",
+    "method_not_found",
+    "receive",
+    "request_of",
+    "send",
+    "serve_connection",
+]
+
+_logger = getLogger(__name__)
+
+type Message = Mapping[str, Any]
+"""A JSON-RPC message of the peer: a JSON object with `"jsonrpc": "2.0"`, its other fields are not checked yet."""
+
+
+class ProtocolError(Exception):
+    """The peer broke the protocol, the server closes the connection."""
+
+    def __init__(self, reason: str, *, reply: ErrorResponse | None = None) -> None:
+        super().__init__(reason)
+        self.reply: Final = reply
+        """The error the server sends to the peer before it closes the connection."""
+
+
+async def serve_connection(websocket: WebSocket, *, peer: str, connection: Awaitable[None]) -> None:
+    """Serves the accepted connection until it ends: on a protocol error closes it with code 1002.
+
+    `peer` names who is connected in the log, such as `agent`.
+    """
+    try:
+        await connection
+    except WebSocketDisconnect:
+        pass
+    except ProtocolError as error:
+        _logger.warning("Closing the connection of the %s from %s: %s", peer, client_address(websocket), error)
+        with suppress(WebSocketDisconnect):
+            if error.reply is not None:
+                await send(websocket, error.reply)
+            await websocket.close(WS_1002_PROTOCOL_ERROR)
+
+
+async def receive(websocket: WebSocket) -> Message:
+    match await websocket.receive():
+        case {"type": "websocket.disconnect", "code": int(code)}:
+            raise WebSocketDisconnect(code)
+        case {"text": str() as data} | {"bytes": bytes() as data}:
+            pass
+        case unexpected:
+            raise AssertionError(f"unexpected ASGI message: {unexpected!r}")
+    try:
+        message = decode(data)
+    except DecodeError:
+        raise ProtocolError("a message is not JSON") from None
+    match message:
+        case {"jsonrpc": "2.0"}:
+            return message
+        case _:
+            raise ProtocolError("a message is not a JSON-RPC 2.0 object")
+
+
+async def send(websocket: WebSocket, message: Mapping[str, object]) -> None:
+    await websocket.send_text(encode(message).decode())
+
+
+def request_of(message: Message) -> tuple[RequestId, str] | None:
+    """The id and the method of a request, `None` for a notification: a peer of a newer minor version may send one."""
+    match message:
+        case {"id": int() | str() as request_id, "method": str(method)}:
+            return request_id, method
+        case {"method": str()}:
+            return None
+        case _:
+            raise ProtocolError("a message that is neither a request nor a notification")
+
+
+def error_response(request_id: RequestId | None, code: int, message: str) -> ErrorResponse:
+    return ErrorResponse(jsonrpc="2.0", id=request_id, error={"code": code, "message": message})
+
+
+def method_not_found(request_id: RequestId) -> ErrorResponse:
+    return error_response(request_id, METHOD_NOT_FOUND, "Method not found")
+
+
+def invalid_params(request_id: RequestId | None, reason: str) -> ErrorResponse:
+    return error_response(request_id, INVALID_PARAMS, f"Invalid params: {reason}")
+
+
+def client_address(websocket: WebSocket) -> str:
+    client = websocket.client
+    return "an unknown address" if client is None else f"{client.host}:{client.port}"

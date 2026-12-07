@@ -5,32 +5,38 @@ breaks the protocol, and the server closes the connection: the agent connects ag
 """
 
 from asyncio import timeout
-from collections.abc import Mapping, MutableMapping
+from collections.abc import MutableMapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
 from logging import getLogger
-from typing import Any, Final
+from typing import Final
 
 from fidem.ext.dashboard.protocol import (
     GET_MANIFEST,
     HELLO,
-    INVALID_PARAMS,
-    METHOD_NOT_FOUND,
     SUBPROTOCOL,
-    ErrorResponse,
     HelloParams,
     Manifest,
     Request,
     RequestId,
     Response,
 )
-from msgspec import DecodeError, ValidationError, convert
-from msgspec.json import decode, encode
-from starlette.status import WS_1002_PROTOCOL_ERROR
+from msgspec import ValidationError, convert
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from fidem_dashboard.jsonrpc import (
+    Message,
+    ProtocolError,
+    client_address,
+    invalid_params,
+    method_not_found,
+    receive,
+    request_of,
+    send,
+    serve_connection,
+)
 from fidem_dashboard.registry import Instance, Registry
 
 __all__ = [
@@ -44,9 +50,6 @@ _GET_MANIFEST_ID: Final = 1
 _REPLACED_CODE: Final = 4000
 _REPLACED_REASON: Final = "replaced by a new connection"
 
-type _Message = Mapping[str, Any]
-"""A JSON-RPC message of the agent: a JSON object with `"jsonrpc": "2.0"`, its other fields are not checked yet."""
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AgentTimeouts:
@@ -56,18 +59,9 @@ class AgentTimeouts:
     """How long the server waits for the manifest it asked for."""
 
 
-class _ProtocolError(Exception):
-    """The agent broke the protocol, the server closes the connection."""
-
-    def __init__(self, reason: str, *, reply: ErrorResponse | None = None) -> None:
-        super().__init__(reason)
-        self.reply: Final = reply
-        """The error the server sends to the agent before it closes the connection."""
-
-
-def _invalid_hello(hello_id: RequestId | None, reason: str) -> _ProtocolError:
+def _invalid_hello(hello_id: RequestId | None, reason: str) -> ProtocolError:
     """The server answers `hello` with an error and closes the connection."""
-    return _ProtocolError(reason, reply=_error(hello_id, INVALID_PARAMS, f"Invalid params: {reason}"))
+    return ProtocolError(reason, reply=invalid_params(hello_id, reason))
 
 
 class AgentEndpoint:
@@ -82,7 +76,7 @@ class AgentEndpoint:
 
     async def serve(self, websocket: WebSocket) -> None:
         if not self._authorized(websocket):
-            _logger.warning("Rejected the token of the agent from %s", _address(websocket))
+            _logger.warning("Rejected the token of the agent from %s", client_address(websocket))
             # Closing before the handshake rejects it with HTTP 403.
             await websocket.close()
             return
@@ -92,12 +86,13 @@ class AgentEndpoint:
             # The agent closes the connection itself and does not connect again until its process restarts.
             _logger.warning(
                 "The agent from %s offered subprotocols %s instead of %s",
-                _address(websocket),
+                client_address(websocket),
                 websocket.scope["subprotocols"],
                 SUBPROTOCOL,
             )
             await websocket.accept()
-        await _AgentConnection(websocket, self._registry, self._connections, self._timeouts).serve()
+        connection = _AgentConnection(websocket, self._registry, self._connections, self._timeouts)
+        await serve_connection(websocket, peer="agent", connection=connection.serve())
 
     def _authorized(self, websocket: WebSocket) -> bool:
         # Bytes, because `compare_digest` refuses strings with non-ASCII characters.
@@ -119,29 +114,18 @@ class _AgentConnection:
         self._timeouts: AgentTimeouts = timeouts
 
     async def serve(self) -> None:
-        try:
-            await self._serve()
-        except WebSocketDisconnect:
-            pass
-        except _ProtocolError as error:
-            _logger.warning("Closing the connection of the agent from %s: %s", _address(self._websocket), error)
-            with suppress(WebSocketDisconnect):
-                if error.reply is not None:
-                    await self._send(error.reply)
-                await self._websocket.close(WS_1002_PROTOCOL_ERROR)
-
-    async def _serve(self) -> None:
         hello_id, hello = await self._receive_hello()
-        known = self._registry.has_manifest(hello["manifest_hash"])
-        manifest = None if known else await self._get_manifest(hello_id)
+        manifest = self._registry.manifest(hello["manifest_hash"])
+        known = manifest is not None
+        if manifest is None:
+            manifest = await self._get_manifest(hello_id)
         instance = _instance(hello)
-        # No await between the check of the manifest and the addition, so the manifest cannot leave in between, and
-        # the replaced connection cannot leave before the server takes it.
+        # No await between the addition and taking the replaced connection, so it cannot leave in between.
         replaced = self._registry.add(instance, manifest)
         replaced_websocket = None if replaced is None else self._connections[replaced]
         self._connections[instance] = self._websocket
         try:
-            await self._send(Response(jsonrpc="2.0", id=hello_id, result=None))
+            await send(self._websocket, Response(jsonrpc="2.0", id=hello_id, result=None))
             _logger.info(
                 "Connected instance %s: %s %s, role %s, manifest %s (%s)",
                 instance.id,
@@ -154,7 +138,7 @@ class _AgentConnection:
             if replaced_websocket is not None:
                 await _close_replaced(instance.id, replaced_websocket)
             while True:
-                await self._answer(await self._receive())
+                await self._answer(await receive(self._websocket))
         except WebSocketDisconnect as disconnect:
             _logger.info("Disconnected instance %s with code %s", instance.id, disconnect.code)
         finally:
@@ -165,21 +149,21 @@ class _AgentConnection:
     async def _receive_hello(self) -> tuple[RequestId, HelloParams]:
         try:
             async with timeout(self._timeouts.hello.total_seconds()):
-                message = await self._receive()
+                message = await receive(self._websocket)
         except TimeoutError:
             raise _invalid_hello(None, f"no hello in {self._timeouts.hello.total_seconds()} s") from None
         match message:
             case {"id": int() | str() as hello_id, "method": method} if method == HELLO:
                 pass
             case _:
-                raise _ProtocolError(f"the first message is not a {HELLO} request")
+                raise ProtocolError(f"the first message is not a {HELLO} request")
         try:
             return hello_id, convert(message.get("params"), HelloParams)
         except ValidationError as error:
             raise _invalid_hello(hello_id, f"{HELLO}: {error}") from None
 
     async def _get_manifest(self, hello_id: RequestId) -> Manifest:
-        await self._send(Request[None](jsonrpc="2.0", id=_GET_MANIFEST_ID, method=GET_MANIFEST))
+        await send(self._websocket, Request[None](jsonrpc="2.0", id=_GET_MANIFEST_ID, method=GET_MANIFEST))
         try:
             async with timeout(self._timeouts.manifest.total_seconds()):
                 result = await self._receive_manifest(hello_id)
@@ -193,7 +177,7 @@ class _AgentConnection:
     async def _receive_manifest(self, hello_id: RequestId) -> object:
         """Answers other messages of the agent until the result of `get_manifest` comes."""
         while True:
-            message = await self._receive()
+            message = await receive(self._websocket)
             match message:
                 case {"id": request_id, "result": result} if request_id == _GET_MANIFEST_ID:
                     return result
@@ -202,38 +186,13 @@ class _AgentConnection:
                 case _:
                     await self._answer(message)
 
-    async def _answer(self, message: _Message) -> None:
-        match message:
-            case {"method": method} if method == HELLO:
-                raise _ProtocolError(f"a repeated {HELLO}")
-            case {"id": int() | str() as request_id, "method": str()}:
-                await self._send(_error(request_id, METHOD_NOT_FOUND, "Method not found"))
-            case {"method": str()}:
-                # A notification of a newer minor version of the agent.
-                pass
-            case _:
-                raise _ProtocolError("a message that is neither a request nor a notification")
-
-    async def _receive(self) -> _Message:
-        match await self._websocket.receive():
-            case {"type": "websocket.disconnect", "code": int(code)}:
-                raise WebSocketDisconnect(code)
-            case {"text": str() as data} | {"bytes": bytes() as data}:
-                pass
-            case unexpected:
-                raise AssertionError(f"unexpected ASGI message: {unexpected!r}")
-        try:
-            message = decode(data)
-        except DecodeError:
-            raise _ProtocolError("a message is not JSON") from None
-        match message:
-            case {"jsonrpc": "2.0"}:
-                return message
-            case _:
-                raise _ProtocolError("a message is not a JSON-RPC 2.0 object")
-
-    async def _send(self, message: Request[None] | Response[None] | ErrorResponse) -> None:
-        await self._websocket.send_text(encode(message).decode())
+    async def _answer(self, message: Message) -> None:
+        if message.get("method") == HELLO:
+            raise ProtocolError(f"a repeated {HELLO}")
+        request = request_of(message)
+        if request is not None:
+            request_id, _ = request
+            await send(self._websocket, method_not_found(request_id))
 
 
 def _instance(hello: HelloParams) -> Instance:
@@ -252,12 +211,3 @@ async def _close_replaced(instance_id: str, websocket: WebSocket) -> None:
     # The old connection may have broken before the server noticed it, then it is closed already.
     with suppress(WebSocketDisconnect):
         await websocket.close(_REPLACED_CODE, _REPLACED_REASON)
-
-
-def _address(websocket: WebSocket) -> str:
-    client = websocket.client
-    return "an unknown address" if client is None else f"{client.host}:{client.port}"
-
-
-def _error(request_id: RequestId | None, code: int, message: str) -> ErrorResponse:
-    return ErrorResponse(jsonrpc="2.0", id=request_id, error={"code": code, "message": message})

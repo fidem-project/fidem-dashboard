@@ -49,9 +49,13 @@ def instance_id(pid: int) -> str:
     return f"{gethostname()}:{pid}"
 
 
+def manifest_of(fidem: Fidem) -> Manifest:
+    """The manifest the agent of this `Fidem` gives."""
+    return build_manifest(fidem.model, MsgspecSerializer())
+
+
 def manifest_hash(fidem: Fidem) -> str:
-    """The hash of the manifest the agent of this `Fidem` gives."""
-    return hash_of(build_manifest(fidem.model, MsgspecSerializer()))
+    return hash_of(manifest_of(fidem))
 
 
 # ── Snapshots ─────────────────────────────────────────────

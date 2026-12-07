@@ -10,7 +10,7 @@ from fidem.ext.dashboard.agent import DashboardAgent
 from fidem.ext.dashboard.protocol import SUBPROTOCOL
 from fidem.ext.msgspec import MsgspecSerializer
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.typing import Subprotocol
+from websockets.typing import Origin, Subprotocol
 
 from fidem_dashboard import protocol
 from fidem_dashboard.agent import AgentTimeouts
@@ -20,6 +20,7 @@ from tests.agents import APPLICATION, ROLE, TOKEN, VERSION
 
 type RunAgent = Callable[..., AbstractAsyncContextManager[Fidem]]
 type ConnectClient = Callable[..., AbstractAsyncContextManager[ClientConnection]]
+type ConnectFrontend = Callable[..., AbstractAsyncContextManager[ClientConnection]]
 type WaitForRegistry = Callable[[protocol.Registry], Awaitable[None]]
 
 
@@ -54,8 +55,13 @@ async def server_url(registry: Registry, agent_timeouts: AgentTimeouts) -> Async
 
 
 @pytest.fixture
-def agent_url(server_url: str) -> str:
-    return f"{server_url.replace('http', 'ws', 1)}/agent"
+def websocket_url(server_url: str) -> str:
+    return server_url.replace("http", "ws", 1)
+
+
+@pytest.fixture
+def agent_url(websocket_url: str) -> str:
+    return f"{websocket_url}/agent"
 
 
 @pytest.fixture
@@ -105,6 +111,16 @@ def connect_client(agent_url: str) -> ConnectClient:
         )
 
     return connect_client
+
+
+@pytest.fixture
+def connect_frontend(websocket_url: str) -> ConnectFrontend:
+    """Connects a fake frontend to `/api`: the tests of the server do not run the frontend."""
+
+    def connect_frontend(*, origin: str | None = None) -> AbstractAsyncContextManager[ClientConnection]:
+        return connect(f"{websocket_url}/api", origin=None if origin is None else Origin(origin))
+
+    return connect_frontend
 
 
 @pytest.fixture

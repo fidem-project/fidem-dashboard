@@ -45,18 +45,14 @@ class Registry:
         self._manifests: MutableMapping[str, Manifest] = {}
         self._listeners: MutableSet[RegistryListener] = set()
 
-    def has_manifest(self, manifest_hash: str) -> bool:
-        return manifest_hash in self._manifests
+    def manifest(self, manifest_hash: str) -> Manifest | None:
+        return self._manifests.get(manifest_hash)
 
-    def add(self, instance: Instance, manifest: Manifest | None) -> Instance | None:
-        """Adds the instance and returns the one with the same ID it replaces.
-
-        `manifest` is `None` only when the registry has the manifest of the instance.
-        """
+    def add(self, instance: Instance, manifest: Manifest) -> Instance | None:
+        """Adds the instance with its manifest and returns the instance with the same ID it replaces."""
         replaced = self._instances.get(instance.id)
         self._instances[instance.id] = instance
-        if manifest is not None:
-            self._manifests[instance.manifest_hash] = manifest
+        self._manifests[instance.manifest_hash] = manifest
         if replaced is not None:
             self._forget_unused_manifest(replaced.manifest_hash)
         self._notify()

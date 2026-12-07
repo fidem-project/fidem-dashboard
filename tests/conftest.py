@@ -1,21 +1,48 @@
-from asyncio import create_task
-from collections.abc import AsyncIterator
+from asyncio import Event, create_task, timeout
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Collection, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from socket import socket
 
 import pytest
+from fidem import Definition, Fidem, instance
+from fidem.ext.dashboard import agent
+from fidem.ext.dashboard.agent import DashboardAgent
+from fidem.ext.dashboard.protocol import SUBPROTOCOL
+from fidem.ext.msgspec import MsgspecSerializer
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.typing import Subprotocol
 
-from fidem_dashboard.app import create_server
-from fidem_dashboard.settings import Settings
+from fidem_dashboard import protocol
+from fidem_dashboard.agent import AgentTimeouts
+from fidem_dashboard.app import create_app, create_server
+from fidem_dashboard.registry import Registry
+from tests.agents import APPLICATION, ROLE, TOKEN, VERSION
+
+type RunAgent = Callable[..., AbstractAsyncContextManager[Fidem]]
+type ConnectClient = Callable[..., AbstractAsyncContextManager[ClientConnection]]
+type WaitForRegistry = Callable[[protocol.Registry], Awaitable[None]]
 
 
 @pytest.fixture
-async def server_url() -> AsyncIterator[str]:
+def registry() -> Registry:
+    return Registry()
+
+
+@pytest.fixture
+def agent_timeouts() -> AgentTimeouts:
+    """The timeouts of the server, the tests of a timeout parametrize it with a short one."""
+    return AgentTimeouts()
+
+
+@pytest.fixture
+async def server_url(registry: Registry, agent_timeouts: AgentTimeouts) -> AsyncIterator[str]:
     """The base URL of the server on a random port.
 
     The socket listens before uvicorn starts, so the kernel queues early connections and the tests do not wait for
     the start.
     """
-    server = create_server(Settings(token="secret", host="127.0.0.1", port=0))
+    app = create_app(token=TOKEN, registry=registry, agent_timeouts=agent_timeouts)
+    server = create_server(app, host="127.0.0.1", port=0)
     with socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -24,3 +51,81 @@ async def server_url() -> AsyncIterator[str]:
         yield f"http://{host}:{port}"
         server.should_exit = True
         await serving
+
+
+@pytest.fixture
+def agent_url(server_url: str) -> str:
+    return f"{server_url.replace('http', 'ws', 1)}/agent"
+
+
+@pytest.fixture
+def run_agent(agent_url: str, monkeypatch: pytest.MonkeyPatch) -> RunAgent:
+    """Runs a real agent in `Fidem` of the test application while the context is open.
+
+    The instance ID is `hostname:pid`, and all the agents of a test run in one process, so each agent takes its pid
+    from the test: otherwise the agents would replace each other.
+    """
+
+    @asynccontextmanager
+    async def run(
+        *,
+        pid: int,
+        application: str = APPLICATION,
+        version: str = VERSION,
+        role: str = ROLE,
+        definitions: Collection[Definition] = (),
+    ) -> AsyncGenerator[Fidem]:
+        fidem = Fidem(
+            name=application,
+            version=version,
+            role=role,
+            definitions=[*definitions, instance(MsgspecSerializer()), DashboardAgent(url=agent_url, token=TOKEN)],
+        )
+        # The agent builds hello when `Fidem` starts, and the next agent of the test sets its own pid.
+        monkeypatch.setattr(agent, "getpid", lambda: pid)
+        async with fidem:
+            yield fidem
+
+    return run
+
+
+@pytest.fixture
+def connect_client(agent_url: str) -> ConnectClient:
+    """Connects a fake agent: the tests of what a real agent never does use it."""
+
+    def connect_client(
+        *,
+        token: str = TOKEN,
+        subprotocol: str = SUBPROTOCOL,
+    ) -> AbstractAsyncContextManager[ClientConnection]:
+        return connect(
+            agent_url,
+            subprotocols=[Subprotocol(subprotocol)],
+            additional_headers={"Authorization": f"Bearer {token}"},
+        )
+
+    return connect_client
+
+
+@pytest.fixture
+def wait_for_registry(registry: Registry) -> Iterator[WaitForRegistry]:
+    """Waits until the snapshot of the registry equals the expected one."""
+    changed = Event()
+
+    def listener(_snapshot: protocol.Registry) -> None:
+        changed.set()
+
+    async def wait(expected: protocol.Registry) -> None:
+        try:
+            async with timeout(5):
+                while registry.snapshot() != expected:
+                    changed.clear()
+                    await changed.wait()
+        except TimeoutError:
+            pass
+        # Shows the difference if the registry has not come to the expected state.
+        assert registry.snapshot() == expected
+
+    registry.subscribe(listener)
+    yield wait
+    registry.unsubscribe(listener)

@@ -1,6 +1,8 @@
 from os import environ
 
-from fidem_dashboard.app import create_server
+from fidem_dashboard.agent import AgentTimeouts
+from fidem_dashboard.app import create_app, create_server
+from fidem_dashboard.registry import Registry
 from fidem_dashboard.settings import Settings, SettingsError
 
 
@@ -10,7 +12,8 @@ def main() -> None:
     except SettingsError as error:
         # One line instead of a traceback: the person who started the server fixes the environment, not the code.
         raise SystemExit(str(error)) from None
-    create_server(settings).run()
+    app = create_app(token=settings.token, registry=Registry(), agent_timeouts=AgentTimeouts())
+    create_server(app, host=settings.host, port=settings.port).run()
 
 
 if __name__ == "__main__":

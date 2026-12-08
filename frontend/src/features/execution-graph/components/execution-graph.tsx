@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { LayeredGraph } from "@/components/graph/layered-graph";
 import { useManifestLinks } from "@/entities/manifest/hooks/manifest-links";
-import { buildExecutionGraph, reachableFrom } from "@/features/execution-graph/utils/execution-graph";
+import { reachableFrom } from "@/components/graph/walk";
+import { buildExecutionGraph } from "@/features/execution-graph/utils/execution-graph";
 import { toGraphNode } from "@/features/execution-graph/utils/graph-node";
 import type { Manifest } from "@/protocol.gen";
 

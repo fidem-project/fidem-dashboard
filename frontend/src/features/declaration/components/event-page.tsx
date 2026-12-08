@@ -7,6 +7,7 @@ import { DeclarationPage, TypeFacts } from "@/features/declaration/components/de
 import { JsonSchema } from "@/features/declaration/components/json-schema";
 import { MessageHandler } from "@/features/declaration/components/message-handler";
 import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
+import { handlerLabel } from "@/entities/manifest/utils/handler-label";
 import { findPublishers } from "@/features/declaration/utils/publishers";
 import type { Event, EventHandler, Manifest } from "@/protocol.gen";
 
@@ -44,7 +45,7 @@ export function EventPage({ event, manifest, children }: { event: Event; manifes
               id={handlerAnchorId(handler.name)}
               title={<HandlerTitle handler={handler} />}
             >
-              <MessageHandler handler={handler} manifest={manifest} />
+              <MessageHandler handler={handler} label={handlerLabel(event.name, handler.name)} manifest={manifest} />
             </HeadedSection>
           ))}
         </HeadedSection>

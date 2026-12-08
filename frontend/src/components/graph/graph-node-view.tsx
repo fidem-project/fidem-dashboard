@@ -19,6 +19,13 @@ const TONES = {
   blue: "border-l-blue-500",
   violet: "border-l-violet-500",
   amber: "border-l-amber-500",
+  slate: "border-l-slate-500",
+  cyan: "border-l-cyan-500",
+  emerald: "border-l-emerald-500",
+  rose: "border-l-rose-500",
+  orange: "border-l-orange-500",
+  lime: "border-l-lime-500",
+  teal: "border-l-teal-500",
 } as const satisfies Record<NodeTone, string>;
 
 /**
@@ -41,15 +48,19 @@ export function GraphNodeView({ data: { node, dimmed, current }, selected }: Nod
       <Handle type="target" position={Position.Left} isConnectable={false} className="invisible" />
       <p className="text-muted-foreground text-xs">{node.kind}</p>
       <p className="flex items-center gap-2 whitespace-nowrap">
-        <Link
-          to={node.link}
-          onClick={keepSelection}
-          aria-current={current ? "page" : undefined}
-          className="font-mono text-sm underline-offset-4 hover:underline"
-        >
-          {node.label}
-        </Link>
-        {node.marks.map((mark) => (
+        {node.link === undefined ? (
+          <span className="font-mono text-sm">{node.label}</span>
+        ) : (
+          <Link
+            to={node.link}
+            onClick={keepSelection}
+            aria-current={current ? "page" : undefined}
+            className="font-mono text-sm underline-offset-4 hover:underline"
+          >
+            {node.label}
+          </Link>
+        )}
+        {node.marks?.map((mark) => (
           <Badge key={mark} variant="secondary">
             {mark}
           </Badge>

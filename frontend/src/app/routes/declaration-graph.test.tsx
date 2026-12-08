@@ -3,10 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import { manifestSearch } from "@/config/paths";
 import type { Manifest } from "@/protocol.gen";
-import { buildEvent, buildManifest } from "@/testing/build-manifest";
+import {
+  buildEffect,
+  buildEvent,
+  buildEventHandler,
+  buildFunction,
+  buildGuard,
+  buildManifest,
+} from "@/testing/build-manifest";
 import { WEB_PATH } from "@/testing/build-registry";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
-import { findLaidOutGraph, graphNode } from "@/testing/graph";
+import { findLaidOutGraph, graphLinks, graphNode, nodeLabels } from "@/testing/graph";
 import { openRolePage } from "@/testing/render-app";
 
 const HASH = "6d1f08b3c9e2a4705b8c";
@@ -16,13 +23,6 @@ const MANIFEST_QUERY = manifestSearch(HASH);
 async function openGraphOf(page: string, label: string, manifest: Manifest = SHOP_MANIFEST) {
   await openRolePage(page, HASH, manifest);
   return await findLaidOutGraph(label);
-}
-
-/** The labels of the nodes, read from their links: the canvas has a link of its own, to React Flow. */
-function nodeLabels(graph: HTMLElement): string[] {
-  return [...graph.querySelectorAll<HTMLElement>(".react-flow__node")].map(
-    (node) => within(node).getByRole("link").textContent,
-  );
 }
 
 describe("Execution graph of a command", () => {
@@ -100,5 +100,123 @@ describe("Page of a query", () => {
 
     expect(await screen.findByRole("heading", { name: /Query/ })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Execution graph" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Handler graph of a command", () => {
+  it("leads from the input through the guards to the handler, and dashed through the middlewares", async () => {
+    const graph = await openGraphOf("/commands/add_product", "Handler graph of add_product");
+
+    expect(nodeLabels(graph).toSorted()).toEqual([
+      "add_product",
+      "api_key",
+      "current_customer",
+      "message",
+      "retry_on_conflict",
+      "staff_member",
+    ]);
+    expect(graphLinks(graph).toSorted()).toEqual([
+      "add_product runs after retry_on_conflict",
+      "api_key → current_customer",
+      "current_customer → staff_member",
+      "message → add_product",
+      "retry_on_conflict runs after staff_member",
+      "staff_member → add_product",
+    ]);
+  });
+
+  it("tells the solid arrows from the dashed ones", async () => {
+    await openGraphOf("/commands/add_product", "Handler graph of add_product");
+
+    expect(screen.getByText("Solid arrows pass values, dashed ones show what runs next.")).toBeInTheDocument();
+  });
+
+  it("links the guards, the inputs and the middlewares to the catalog, and not the builtins and the handler", async () => {
+    const graph = await openGraphOf("/commands/place_order", "Handler graph of place_order");
+
+    expect(within(graph).getByRole("link", { name: "place_order.audit" })).toHaveAttribute(
+      "href",
+      `${WEB_PATH}${MANIFEST_QUERY}#message-middleware-place_order.audit`,
+    );
+    expect(within(graph).getByRole("link", { name: "api_key" })).toHaveAttribute(
+      "href",
+      `${WEB_PATH}${MANIFEST_QUERY}#input-api_key`,
+    );
+    expect(graphNode(graph, "message_id")).toHaveTextContent("dependency · messagemessage_idbuilt-in");
+    expect(within(graphNode(graph, "message_id")).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(graphNode(graph, "place_order")).queryByRole("link")).not.toBeInTheDocument();
+    expect(graphLinks(graph)).toEqual(
+      expect.arrayContaining(["current_customer → place_order.audit", "message_id → place_order.audit"]),
+    );
+  });
+});
+
+describe("Handler graph of a query", () => {
+  it("shows the handler and what it gets", async () => {
+    const graph = await openGraphOf("/queries/list_products", "Handler graph of list_products");
+
+    expect(nodeLabels(graph)).toContain("list_products");
+  });
+});
+
+describe("Handler graph of an event handler", () => {
+  it("is on its handler, with its guards", async () => {
+    const graph = await openGraphOf(
+      "/events/archived",
+      "Handler graph of archived.record",
+      buildManifest({
+        events: [
+          buildEvent("archived", {
+            handlers: [
+              buildEventHandler("record", {
+                guards: ["system_user"],
+                handler: buildFunction("wallets.record", {
+                  arguments: [{ parameter: "user", dependency: "system_user" }],
+                }),
+              }),
+            ],
+          }),
+        ],
+        guards: [buildGuard("system_user")],
+      }),
+    );
+
+    expect(
+      within(screen.getByRole("region", { name: "record" })).getByRole("region", {
+        name: "Handler graph of archived.record",
+      }),
+    ).toBe(graph);
+    expect(graphLinks(graph)).toEqual(["system_user → archived.record"]);
+  });
+});
+
+describe("Handler graph of an effect", () => {
+  it("shows the dependencies the effect gets through the factories and its middlewares dashed", async () => {
+    const graph = await openGraphOf("/effects/charge_card", "Handler graph of the effect charge_card");
+
+    expect(nodeLabels(graph).toSorted()).toEqual([
+      "charge_card",
+      "effect",
+      "effect_id",
+      "examples.shop.infrastructure.Settings",
+      "log_slow_effects",
+      "payment_session",
+    ]);
+    expect(graphLinks(graph)).toContain("charge_card runs after log_slow_effects");
+    expect(within(graphNode(graph, "charge_card")).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(graph).getByRole("link", { name: "payment_session" })).toHaveAttribute(
+      "href",
+      `${WEB_PATH}${MANIFEST_QUERY}#dependency-payment_session`,
+    );
+  });
+
+  it("shows an effect that gets nothing alone", async () => {
+    const graph = await openGraphOf(
+      "/effects/tick",
+      "Handler graph of the effect tick",
+      buildManifest({ effects: [buildEffect("tick")] }),
+    );
+
+    expect(nodeLabels(graph)).toEqual(["tick"]);
   });
 });

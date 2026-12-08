@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { expect } from "vitest";
 
 /** Finds the canvas of the graph with the label and waits until the graph is laid out and shown. */
@@ -10,11 +10,35 @@ export async function findLaidOutGraph(label: string): Promise<HTMLElement> {
   return graph;
 }
 
-/** The node around the link with the label, unique in the graph: a click on it, outside the link, picks the node. */
+/** The nodes of the graph, each with its kind and label. */
+function graphNodes(graph: HTMLElement): HTMLElement[] {
+  return [...graph.querySelectorAll<HTMLElement>(".react-flow__node")];
+}
+
+/** The label of the node: a link to its page, or plain text when it has none. */
+function nodeLabel(node: HTMLElement): string {
+  return node.querySelectorAll("p")[1]?.firstElementChild?.textContent ?? "";
+}
+
+/** The labels of the nodes of the graph, in the order of the nodes. */
+export function nodeLabels(graph: HTMLElement): string[] {
+  return graphNodes(graph).map(nodeLabel);
+}
+
+/** The node with the label, unique in the graph: a click on it, outside the link, picks the node. */
 export function graphNode(graph: HTMLElement, label: string): HTMLElement {
-  const node = within(graph).getByRole("link", { name: label }).closest<HTMLElement>(".react-flow__node");
-  if (node === null) {
-    throw new Error(`The link ${label} is not in a node`);
+  const [node, ...others] = graphNodes(graph).filter((candidate) => nodeLabel(candidate) === label);
+  if (node === undefined || others.length > 0) {
+    throw new Error(`The graph has no single node ${label}`);
   }
   return node;
+}
+
+export function isDimmed(graph: HTMLElement, label: string): boolean {
+  return graphNode(graph, label).querySelector("[data-dimmed]")?.getAttribute("data-dimmed") === "true";
+}
+
+/** The links of the graph as screen readers name them: `a → b` passes a value, `b runs after a` is the order. */
+export function graphLinks(graph: HTMLElement): string[] {
+  return [...graph.querySelectorAll(".react-flow__edge")].map((edge) => edge.getAttribute("aria-label") ?? "");
 }

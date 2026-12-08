@@ -2,13 +2,8 @@ import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { Application, RoleManifest } from "@/protocol.gen";
+import { buildRoleManifest } from "@/testing/build-registry";
 import { renderApp } from "@/testing/render-app";
-
-/** The instances connected five and a half minutes ago. */
-function buildManifest(hash: string, instanceIds: readonly string[]): RoleManifest {
-  const connectedAt = new Date(Date.now() - 5.5 * 60_000).toISOString();
-  return { hash, instances: instanceIds.map((id) => ({ id, connected_at: connectedAt })) };
-}
 
 /** `wallets` 1.4.0 with the roles `web` and `worker`, the shape of `examples/webapp` of fidem. */
 function buildWallets(overrides: Partial<Record<"web" | "worker", RoleManifest[]>> = {}): Application {
@@ -18,8 +13,11 @@ function buildWallets(overrides: Partial<Record<"web" | "worker", RoleManifest[]
       {
         version: "1.4.0",
         roles: [
-          { name: "web", manifests: overrides.web ?? [buildManifest("9f2c4e1a7b3d5f60", ["web-1:41", "web-2:57"])] },
-          { name: "worker", manifests: overrides.worker ?? [buildManifest("4b8d0c2e6a1f3e95", ["worker-1:63"])] },
+          {
+            name: "web",
+            manifests: overrides.web ?? [buildRoleManifest("9f2c4e1a7b3d5f60", ["web-1:41", "web-2:57"])],
+          },
+          { name: "worker", manifests: overrides.worker ?? [buildRoleManifest("4b8d0c2e6a1f3e95", ["worker-1:63"])] },
         ],
       },
     ],
@@ -27,10 +25,10 @@ function buildWallets(overrides: Partial<Record<"web" | "worker", RoleManifest[]
 }
 
 /** Renders the app connected to the server, which has sent a snapshot with the applications. */
-function showRegistry(...applications: Application[]) {
+async function showRegistry(...applications: Application[]) {
   const app = renderApp();
   app.server.acceptConnection();
-  app.server.sendRegistry({ applications });
+  await app.server.sendRegistry({ applications });
   return app;
 }
 
@@ -45,8 +43,8 @@ describe("Applications", () => {
   });
 
   describe("with a snapshot", () => {
-    it("shows the application, its version and the roles with links to their catalogs", () => {
-      showRegistry(buildWallets());
+    it("shows the application, its version and the roles with links to their catalogs", async () => {
+      await showRegistry(buildWallets());
 
       const application = screen.getByRole("region", { name: "wallets" });
       expect(within(application).getByRole("heading", { level: 3, name: "Version 1.4.0" })).toBeInTheDocument();
@@ -55,8 +53,8 @@ describe("Applications", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Connected");
     });
 
-    it("shows each instance with how long ago it connected", () => {
-      showRegistry(buildWallets());
+    it("shows each instance with how long ago it connected", async () => {
+      await showRegistry(buildWallets());
 
       expect(screen.getByText("2 instances")).toBeInTheDocument();
       expect(screen.getByText("web-1:41").closest("li")).toHaveTextContent("connected 5 minutes ago");
@@ -65,19 +63,19 @@ describe("Applications", () => {
     it("collapses the instances of a role when there are more than five", async () => {
       const ids = ["web-1:41", "web-2:57", "web-3:12", "web-4:88", "web-5:23", "web-6:70"];
 
-      const { user } = showRegistry(buildWallets({ web: [buildManifest("9f2c4e1a7b3d5f60", ids)] }));
+      const { user } = await showRegistry(buildWallets({ web: [buildRoleManifest("9f2c4e1a7b3d5f60", ids)] }));
 
       expect(screen.getByText("web-6:70")).not.toBeVisible();
       await user.click(screen.getByText("Show 6 instances"));
       expect(screen.getByText("web-6:70")).toBeVisible();
     });
 
-    it("warns about a role whose instances run different code and groups them by manifest", () => {
-      showRegistry(
+    it("warns about a role whose instances run different code and groups them by manifest", async () => {
+      await showRegistry(
         buildWallets({
           web: [
-            buildManifest("9f2c4e1a7b3d5f6071e2", ["web-1:41", "web-2:57"]),
-            buildManifest("0aa17c93e5d24b6f88c1", ["web-3:12"]),
+            buildRoleManifest("9f2c4e1a7b3d5f6071e2", ["web-1:41", "web-2:57"]),
+            buildRoleManifest("0aa17c93e5d24b6f88c1", ["web-3:12"]),
           ],
         }),
       );
@@ -85,19 +83,23 @@ describe("Applications", () => {
       expect(screen.getByText("Instances run different code")).toBeInTheDocument();
       expect(screen.getByText("9f2c4e1a7b3d").closest("p")).toHaveTextContent("Manifest 9f2c4e1a7b3d · 2 instances");
       expect(screen.getByText("0aa17c93e5d2").closest("p")).toHaveTextContent("Manifest 0aa17c93e5d2 · 1 instance");
+      expect(screen.getByRole("link", { name: "0aa17c93e5d2" })).toHaveAttribute(
+        "href",
+        "/apps/wallets/1.4.0/web?manifest=0aa17c93e5d24b6f88c1",
+      );
       expect(screen.getByText("3 instances")).toBeInTheDocument();
     });
 
-    it("tells how to connect an agent when no application is connected", () => {
-      showRegistry();
+    it("tells how to connect an agent when no application is connected", async () => {
+      await showRegistry();
 
       expect(screen.getByText("No applications connected")).toBeInTheDocument();
     });
   });
 
   describe("when the connection is lost", () => {
-    it("keeps the last snapshot and tells when it came", () => {
-      const { server } = showRegistry(buildWallets());
+    it("keeps the last snapshot and tells when it came", async () => {
+      const { server } = await showRegistry(buildWallets());
 
       server.dropConnection();
 
@@ -105,8 +107,8 @@ describe("Applications", () => {
       expect(screen.getByRole("status")).toHaveTextContent(/^Reconnecting… Last update at /);
     });
 
-    it("subscribes again on the next connection", () => {
-      const { server } = showRegistry(buildWallets());
+    it("subscribes again on the next connection", async () => {
+      const { server } = await showRegistry(buildWallets());
       server.dropConnection();
 
       act(() => {

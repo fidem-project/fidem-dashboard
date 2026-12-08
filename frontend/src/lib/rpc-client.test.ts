@@ -80,6 +80,20 @@ describe("RpcClient", () => {
       await expect(client.request("subscribe", {})).rejects.toBeInstanceOf(ConnectionClosedError);
     });
 
+    it("waits for the next connection in connected, and resolves it at once while connected", async () => {
+      const { client, sockets } = connectClient();
+      sockets.last.open();
+      await expect(client.connected()).resolves.toBeUndefined();
+
+      sockets.last.drop();
+      const connected = client.connected();
+      failAttempt(sockets, 500);
+      await expect(Promise.race([connected, Promise.resolve("pending")])).resolves.toBe("pending");
+
+      sockets.last.open();
+      await expect(connected).resolves.toBeUndefined();
+    });
+
     it("reports reconnecting after a lost connection and connecting before the first one", () => {
       const { client, sockets } = connectClient();
       const statuses: ConnectionStatus[] = [];

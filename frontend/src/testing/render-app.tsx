@@ -4,8 +4,8 @@ import { createMemoryRouter } from "react-router";
 
 import { createApp } from "@/app/app";
 import { routes } from "@/app/router";
-import type { Registry } from "@/protocol.gen";
-import { connectClient, type FakeSockets } from "@/testing/fake-socket";
+import type { ErrorObject, GetManifestParams, Manifest, Registry } from "@/protocol.gen";
+import { connectClient, type FakeSockets, type SentRequest } from "@/testing/fake-socket";
 
 /** Renders the whole app at the path with a real client over fake sockets, which the returned server drives. */
 export function renderApp(path = "/") {
@@ -15,7 +15,7 @@ export function renderApp(path = "/") {
   return { user, server: new FakeServer(sockets) };
 }
 
-/** The server side of the fake sockets: opens connections and answers the subscription to the registry. */
+/** The server side of the fake sockets: opens connections, answers the subscription and the requests of manifests. */
 class FakeServer {
   readonly #sockets: FakeSockets;
 
@@ -33,9 +33,11 @@ class FakeServer {
     this.#openAndAnswerSubscription({ error: { code: -32602, message } });
   }
 
-  sendRegistry(registry: Registry): void {
-    act(() => {
+  /** Awaits `act`: a page of a role suspends on the manifest of the snapshot. */
+  async sendRegistry(registry: Registry): Promise<void> {
+    await act(async () => {
       this.#sockets.last.receive({ method: "registry", params: registry });
+      await settle();
     });
   }
 
@@ -45,8 +47,41 @@ class FakeServer {
     });
   }
 
+  /** Answers the last request of the manifest with the hash on the current socket. */
+  async sendManifest(hash: string, manifest: Manifest): Promise<void> {
+    await this.#answerManifestRequest(hash, { result: manifest });
+  }
+
+  async failManifestRequest(hash: string, error: ErrorObject): Promise<void> {
+    await this.#answerManifestRequest(hash, { error });
+  }
+
+  /** The hashes of the manifests the app requested, on every connection in order. */
+  get manifestRequests(): string[] {
+    return this.#sockets.all.flatMap((socket) =>
+      socket.requests.filter((request) => request.method === "get_manifest").map(requestedHash),
+    );
+  }
+
   get connectionCount(): number {
     return this.#sockets.all.length;
+  }
+
+  /** Awaits `act`: the answer resumes the suspended page. */
+  async #answerManifestRequest(hash: string, answer: object): Promise<void> {
+    await act(async () => {
+      // The app sends the request again on a new connection only once the microtasks of the reconnection run.
+      await settle();
+      const socket = this.#sockets.last;
+      const request = socket.requests.findLast(
+        (sent) => sent.method === "get_manifest" && requestedHash(sent) === hash,
+      );
+      if (request === undefined) {
+        throw new Error(`The app requested no manifest ${hash} on the current connection`);
+      }
+      socket.receive({ id: request.id, ...answer });
+      await settle();
+    });
   }
 
   #openAndAnswerSubscription(answer: object): void {
@@ -56,4 +91,17 @@ class FakeServer {
       socket.receive({ id: socket.lastRequest("subscribe").id, ...answer });
     });
   }
+}
+
+/** The hash of a `get_manifest` request: the app sends it with `GetManifestParams`. */
+function requestedHash(request: SentRequest): string {
+  return (request.params as GetManifestParams).hash;
+}
+
+/**
+ * Runs the microtasks queued so far: an answer settles the request, then the result of the cache, then React resumes
+ * the suspended page.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }

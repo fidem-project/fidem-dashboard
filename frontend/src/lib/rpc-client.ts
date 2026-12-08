@@ -115,6 +115,22 @@ export class RpcClient {
     });
   }
 
+  /** Resolves once the connection is open: at once if it is open now. */
+  async connected(): Promise<void> {
+    if (this.#status === "connected") {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const listener = (status: ConnectionStatus) => {
+        if (status === "connected") {
+          this.#statusListeners.delete(listener);
+          resolve();
+        }
+      };
+      this.#statusListeners.add(listener);
+    });
+  }
+
   /** Calls the listener with the params of each notification of the method. */
   onNotification(method: string, listener: Listener<unknown>): void {
     let listeners = this.#notificationListeners.get(method);

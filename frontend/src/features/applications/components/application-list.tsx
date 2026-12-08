@@ -1,12 +1,13 @@
 import { TriangleAlert } from "lucide-react";
-import { useId } from "react";
 import { Link } from "react-router";
 
+import { HeadedSection } from "@/components/headed-section";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { rolePath } from "@/config/paths";
+import { manifestSearch, rolePath } from "@/config/paths";
+import { shortHash } from "@/entities/manifest/manifest-hash";
+import { formatInstanceCount } from "@/entities/registry/instance-count";
 import { InstanceList } from "@/features/applications/components/instance-list";
-import { formatInstanceCount } from "@/features/applications/utils/instance-age";
 import type { Application, Role, Version } from "@/protocol.gen";
 
 /** The tree of the registry: application → version → role → instances, in the order of the snapshot. */
@@ -21,18 +22,14 @@ export function ApplicationList({ applications, now }: { applications: readonly 
 }
 
 function ApplicationSection({ application, now }: { application: Application; now: number }) {
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2 id={headingId} className="text-xl font-semibold">
-        {application.name}
-      </h2>
+    <HeadedSection title={application.name}>
       <div className="grid gap-4 lg:grid-cols-2">
         {application.versions.map((version) => (
           <VersionCard key={version.version} app={application.name} version={version} now={now} />
         ))}
       </div>
-    </section>
+    </HeadedSection>
   );
 }
 
@@ -80,9 +77,13 @@ function RoleItem({ app, version, role, now }: { app: string; version: string; r
           {runsDifferentCode && (
             <p>
               Manifest{" "}
-              <code title={manifest.hash} className="font-mono">
-                {manifest.hash.slice(0, 12)}
-              </code>
+              <Link
+                to={{ pathname: rolePath({ app, version, role: role.name }), search: manifestSearch(manifest.hash) }}
+                title={manifest.hash}
+                className="font-mono underline underline-offset-4"
+              >
+                {shortHash(manifest.hash)}
+              </Link>
               <span className="text-muted-foreground"> · {formatInstanceCount(manifest.instances.length)}</span>
             </p>
           )}

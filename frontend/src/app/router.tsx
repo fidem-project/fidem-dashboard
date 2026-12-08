@@ -2,6 +2,7 @@ import type { RouteObject } from "react-router";
 
 import { Layout } from "@/app/layout";
 import { Applications } from "@/app/routes/applications";
+import { DeclarationRoute } from "@/app/routes/declaration";
 import { NotFound } from "@/app/routes/not-found";
 import { RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
@@ -19,10 +20,10 @@ export const routes: RouteObject[] = [
         element: <RoleLayout />,
         children: [
           { index: true, element: <RoleCatalog /> },
-          { path: `${DECLARATION_SEGMENTS.command}/:name`, element: <RouteStub title="Command" /> },
-          { path: `${DECLARATION_SEGMENTS.query}/:name`, element: <RouteStub title="Query" /> },
-          { path: `${DECLARATION_SEGMENTS.event}/:name`, element: <RouteStub title="Event" /> },
-          { path: `${DECLARATION_SEGMENTS.effect}/:name`, element: <RouteStub title="Effect" /> },
+          { path: `${DECLARATION_SEGMENTS.command}/:name`, element: <DeclarationRoute kind="command" /> },
+          { path: `${DECLARATION_SEGMENTS.query}/:name`, element: <DeclarationRoute kind="query" /> },
+          { path: `${DECLARATION_SEGMENTS.event}/:name`, element: <DeclarationRoute kind="event" /> },
+          { path: `${DECLARATION_SEGMENTS.effect}/:name`, element: <DeclarationRoute kind="effect" /> },
           { path: "graph", element: <RouteStub title="Execution graph" /> },
           { path: "di", element: <RouteStub title="DI graph" /> },
         ],

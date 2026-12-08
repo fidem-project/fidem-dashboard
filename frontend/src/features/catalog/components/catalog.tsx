@@ -1,20 +1,15 @@
 import type { ReactNode } from "react";
-import { useLocation } from "react-router";
 
+import { Fact } from "@/components/fact";
 import { HeadedSection } from "@/components/headed-section";
 import { Badge } from "@/components/ui/badge";
-import type { PagedDeclaration, RoleRef } from "@/config/paths";
-import { AnchorLink } from "@/features/catalog/components/anchor-link";
-import {
-  DeclarationEntry,
-  Fact,
-  FunctionFacts,
-  type ArgumentTargets,
-} from "@/features/catalog/components/declaration-entry";
+import type { PagedDeclaration } from "@/config/paths";
+import { CatalogLink } from "@/entities/manifest/components/catalog-link";
+import { FunctionFacts } from "@/entities/manifest/components/function-facts";
+import type { EntryKind } from "@/entities/manifest/utils/anchor";
+import { dependencyTargets, guardTargets, type ArgumentTargets } from "@/entities/manifest/utils/argument-targets";
+import { DeclarationEntry } from "@/features/catalog/components/declaration-entry";
 import { PagedEntryList, type PagedEntry } from "@/features/catalog/components/paged-entry-list";
-import { CatalogLinksContext } from "@/features/catalog/hooks/catalog-links";
-import { useRevealAnchor } from "@/features/catalog/hooks/use-reveal-anchor";
-import type { EntryKind } from "@/features/catalog/utils/anchor";
 import type { Dependency, Manifest, Middleware } from "@/protocol.gen";
 
 interface CatalogSection {
@@ -28,47 +23,38 @@ interface CatalogSection {
 const NO_TARGETS: ArgumentTargets = new Map();
 
 /** Every declaration of the manifest by kind, with the contents aside. A kind the role does not declare is left out. */
-export function Catalog({ manifest, roleRef }: { manifest: Manifest; roleRef: RoleRef }) {
-  const { search } = useLocation();
-  useRevealAnchor();
+export function Catalog({ manifest }: { manifest: Manifest }) {
   const sections = buildSections(manifest).filter((section) => section.count > 0);
   if (sections.length === 0) {
     return <p className="text-muted-foreground">The manifest declares nothing.</p>;
   }
   return (
-    <CatalogLinksContext value={{ role: roleRef, search }}>
-      <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <nav aria-label="Contents" className="self-start lg:sticky lg:top-6">
-          <ul role="list" className="flex flex-col gap-1">
-            {sections.map((section) => (
-              <li key={section.id} className="flex justify-between gap-2">
-                <AnchorLink id={section.id}>{section.title}</AnchorLink>
-                <span className="text-muted-foreground">{section.count}</span>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="flex min-w-0 flex-col gap-8">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <nav aria-label="Contents" className="self-start lg:sticky lg:top-6">
+        <ul role="list" className="flex flex-col gap-1">
           {sections.map((section) => (
-            <HeadedSection key={section.id} id={section.id} title={section.title}>
-              {section.content}
-            </HeadedSection>
+            <li key={section.id} className="flex justify-between gap-2">
+              <CatalogLink anchor={section.id}>{section.title}</CatalogLink>
+              <span className="text-muted-foreground">{section.count}</span>
+            </li>
           ))}
-        </div>
+        </ul>
+      </nav>
+      <div className="flex min-w-0 flex-col gap-8">
+        {sections.map((section) => (
+          <HeadedSection key={section.id} id={section.id} title={section.title}>
+            {section.content}
+          </HeadedSection>
+        ))}
       </div>
-    </CatalogLinksContext>
+    </div>
   );
 }
 
 /** The sections in the order of the catalog; the entries of each keep the order of the manifest, by name. */
 function buildSections(manifest: Manifest): CatalogSection[] {
-  const dependencyTargets: ArgumentTargets = new Map(
-    manifest.dependencies.map((dependency) => [dependency.name, "dependency"]),
-  );
-  const guardTargets: ArgumentTargets = new Map([
-    ...manifest.guards.map((guard) => [guard.name, "guard"] as const),
-    ...manifest.inputs.map((input) => [input.name, "input"] as const),
-  ]);
+  const toDependencies = dependencyTargets(manifest);
+  const toGuards = guardTargets(manifest);
   const services = manifest.dependencies.filter((dependency) => dependency.lifetime === "service");
   const dependencies = manifest.dependencies.filter((dependency) => dependency.lifetime !== "service");
   return [
@@ -89,7 +75,7 @@ function buildSections(manifest: Manifest): CatalogSection[] {
         <Fact term="Type">
           <code className="font-mono">{guard.type}</code>
         </Fact>
-        <FunctionFacts fn={guard.function} targets={guardTargets} />
+        <FunctionFacts fn={guard.function} targets={toGuards} />
       </DeclarationEntry>
     )),
     section("Inputs", manifest.inputs, (input) => (
@@ -100,16 +86,16 @@ function buildSections(manifest: Manifest): CatalogSection[] {
       </DeclarationEntry>
     )),
     section("Message middlewares", manifest.message_middlewares, (middleware) => (
-      <MiddlewareEntry key={middleware.name} kind="message-middleware" middleware={middleware} targets={guardTargets} />
+      <MiddlewareEntry key={middleware.name} kind="message-middleware" middleware={middleware} targets={toGuards} />
     )),
     section("Effect middlewares", manifest.effect_middlewares, (middleware) => (
       <MiddlewareEntry key={middleware.name} kind="effect-middleware" middleware={middleware} targets={NO_TARGETS} />
     )),
     section("Services", services, (dependency) => (
-      <DependencyEntry key={dependency.name} dependency={dependency} targets={dependencyTargets} />
+      <DependencyEntry key={dependency.name} dependency={dependency} targets={toDependencies} />
     )),
     section("Dependencies", dependencies, (dependency) => (
-      <DependencyEntry key={dependency.name} dependency={dependency} targets={dependencyTargets} />
+      <DependencyEntry key={dependency.name} dependency={dependency} targets={toDependencies} />
     )),
   ];
 }

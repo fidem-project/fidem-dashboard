@@ -1,4 +1,5 @@
-import { formatAge, formatInstanceCount } from "@/features/applications/utils/instance-age";
+import { formatInstanceCount } from "@/entities/registry/instance-count";
+import { formatAge } from "@/features/applications/utils/instance-age";
 import type { Instance } from "@/protocol.gen";
 
 /** A longer list is collapsed: a role may run dozens of instances. */

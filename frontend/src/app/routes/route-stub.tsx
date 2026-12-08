@@ -1,14 +1,12 @@
 import { useParams } from "react-router";
 
-import { PageHeading } from "@/components/page-heading";
-
-/** Shows which page a route opens and with which parameters, until the page itself is written. */
+/** Shows which page of the role a route opens and for which entry, until the page itself is written. */
 export function RouteStub({ title }: { title: string }) {
-  const path = Object.values(useParams()).join(" / ");
+  const { name } = useParams();
   return (
     <>
-      <PageHeading title={title} />
-      {path !== "" && <p className="text-muted-foreground mt-2">{path}</p>}
+      <h2 className="text-xl font-semibold">{title}</h2>
+      {name !== undefined && <p className="text-muted-foreground mt-2">{name}</p>}
     </>
   );
 }

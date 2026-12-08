@@ -2,7 +2,36 @@ import { generatePath } from "react-router";
 
 export const ROLE_PATH = "/apps/:app/:version/:role";
 
+/** The path segments of the declarations that have their own page under the role. */
+export const DECLARATION_SEGMENTS = {
+  command: "commands",
+  query: "queries",
+  event: "events",
+  effect: "effects",
+} as const;
+
+export type PagedDeclaration = keyof typeof DECLARATION_SEGMENTS;
+
+/** The query parameter that picks one of the manifests of a role. */
+export const MANIFEST_PARAM = "manifest";
+
+export interface RoleRef {
+  readonly app: string;
+  readonly version: string;
+  readonly role: string;
+}
+
 /** The catalog of the role. The names go into the path encoded, so a version like `1.0+build/2` keeps one segment. */
-export function rolePath(params: { app: string; version: string; role: string }): string {
-  return generatePath(ROLE_PATH, params);
+export function rolePath(role: RoleRef): string {
+  return generatePath(ROLE_PATH, { ...role });
+}
+
+/** The page of a command, a query, an event or an effect of the role. */
+export function declarationPath(role: RoleRef, kind: PagedDeclaration, name: string): string {
+  return generatePath(`${ROLE_PATH}/${DECLARATION_SEGMENTS[kind]}/:name`, { ...role, name });
+}
+
+/** The query of a role page that picks the manifest. */
+export function manifestSearch(hash: string): string {
+  return `?${new URLSearchParams({ [MANIFEST_PARAM]: hash }).toString()}`;
 }

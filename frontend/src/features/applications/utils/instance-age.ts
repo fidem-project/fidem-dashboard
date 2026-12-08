@@ -20,7 +20,3 @@ export function formatAge(connectedAt: number, now: number): string {
   // Also a moment ahead of `now`: the clock of the browser may lag behind the server.
   return "just now";
 }
-
-export function formatInstanceCount(count: number): string {
-  return count === 1 ? "1 instance" : `${count.toString()} instances`;
-}

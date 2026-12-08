@@ -2,7 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { MANIFEST_NOT_FOUND } from "@/entities/manifest/manifest-cache";
-import type { Registry, RoleManifest } from "@/protocol.gen";
+import type { Registry } from "@/protocol.gen";
 import {
   buildCommand,
   buildDependency,
@@ -13,31 +13,14 @@ import {
   buildManifest,
   buildQuery,
 } from "@/testing/build-manifest";
-import { buildRoleManifest } from "@/testing/build-registry";
+import { registryOfWeb, runs, WEB_PATH } from "@/testing/build-registry";
 import { renderApp } from "@/testing/render-app";
 
-const WEB_PATH = "/apps/wallets/1.4.0/web";
 const CURRENT_HASH = "9f2c4e1a7b3d5f6071e2";
 const OTHER_HASH = "0aa17c93e5d24b6f88c1";
 
 const CURRENT_MANIFEST = buildManifest({ commands: [buildCommand("CreateWallet")] });
 const OTHER_MANIFEST = buildManifest({ commands: [buildCommand("CloseWallet")] });
-
-/** The manifest of the role with as many instances as given. */
-function runs(hash: string, instanceCount: number): RoleManifest {
-  const ids = Array.from({ length: instanceCount }, (_, index) => `web-${index.toString()}:${hash.slice(0, 4)}`);
-  return buildRoleManifest(hash, ids);
-}
-
-/** `wallets` 1.4.0 with the role `web` running the manifests, the snapshot is empty without them. */
-function registryOfWeb(...manifests: RoleManifest[]): Registry {
-  if (manifests.length === 0) {
-    return { applications: [] };
-  }
-  return {
-    applications: [{ name: "wallets", versions: [{ version: "1.4.0", roles: [{ name: "web", manifests }] }] }],
-  };
-}
 
 /** Opens the page by a direct link with the server connected and the snapshot sent. */
 async function openRole(registry: Registry, path = WEB_PATH) {

@@ -2,6 +2,8 @@ import type {
   Command,
   Dependency,
   Effect,
+  Event,
+  EventHandler,
   Function as ManifestFunction,
   Guard,
   Input,
@@ -96,6 +98,32 @@ export function buildDependency(name: string, fields: Partial<Dependency> = {}):
     type: `wallets.${name}`,
     lifetime: "application",
     factory: buildFunction(`wallets.application.${name}`),
+    ...fields,
+  };
+}
+
+export function buildEvent(name: string, fields: Partial<Event> = {}): Event {
+  return {
+    name,
+    doc: null,
+    type: `wallets.domain.${name}`,
+    version: 1,
+    schema: {},
+    schema_error: null,
+    handlers: [],
+    ...fields,
+  };
+}
+
+export function buildEventHandler(name: string, fields: Partial<EventHandler> = {}): EventHandler {
+  return {
+    name,
+    kind: "atomic",
+    handler: buildFunction(`wallets.logic.${name}`),
+    middlewares: [],
+    guards: [],
+    inputs: [],
+    events: [],
     ...fields,
   };
 }

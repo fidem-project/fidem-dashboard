@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 
 /**
- * Opens the entry the hash of the address names and scrolls to it. The browser does neither by itself: the router
- * changes the hash without a navigation, and a direct link loads before the catalog renders.
+ * Opens the element the hash of the address names, if it is `<details>`, and scrolls to it. The browser does neither
+ * by itself: the router changes the hash without a navigation, and a direct link loads before the page renders.
  */
 export function useRevealAnchor(): void {
   const { hash, key } = useLocation();

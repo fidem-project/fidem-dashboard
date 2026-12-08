@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { Outlet, useParams } from "react-router";
+import { Outlet, useLocation, useParams } from "react-router";
 
 import type { RoleOutletContext } from "@/app/routes/role-outlet";
 import type { RoleRef } from "@/config/paths";
+import { ManifestLinksContext } from "@/entities/manifest/hooks/manifest-links";
 import { useManifest } from "@/entities/manifest/manifest-context";
 import { shortHash } from "@/entities/manifest/manifest-hash";
 import { findRole } from "@/entities/registry/registry-tree";
@@ -11,6 +12,7 @@ import { ManifestSwitcher } from "@/features/role-manifest/components/manifest-s
 import { RoleHeading } from "@/features/role-manifest/components/role-heading";
 import { RoleStatus } from "@/features/role-manifest/components/role-status";
 import { useManifestHash } from "@/features/role-manifest/hooks/use-manifest-hash";
+import { useRevealAnchor } from "@/hooks/use-reveal-anchor";
 
 /**
  * The layout of the pages of a role: picks the manifest, loads it and tells when its code no longer runs.
@@ -27,32 +29,39 @@ function RolePage({ roleRef }: { roleRef: RoleRef }) {
   const { snapshot, subscribeError } = useRegistry();
   const role = snapshot === null ? undefined : findRole(snapshot.registry, roleRef);
   const hash = useManifestHash(role);
+  const { search } = useLocation();
   return (
-    <div className="flex flex-col gap-6">
-      <RoleHeading roleRef={roleRef} />
-      {snapshot === null ? (
-        subscribeError === null && <p className="text-muted-foreground">Connecting…</p>
-      ) : (
-        <>
-          {role !== undefined && role.manifests.length > 1 && <ManifestSwitcher role={role} shownHash={hash} />}
-          <RoleStatus role={role} shownHash={hash} />
-          {hash !== null && (
-            <Suspense fallback={<p className="text-muted-foreground">Loading the manifest…</p>}>
-              <ManifestPages roleRef={roleRef} hash={hash} />
-            </Suspense>
-          )}
-        </>
-      )}
-    </div>
+    <ManifestLinksContext value={{ role: roleRef, search }}>
+      <div className="flex flex-col gap-6">
+        <RoleHeading roleRef={roleRef} />
+        {snapshot === null ? (
+          subscribeError === null && <p className="text-muted-foreground">Connecting…</p>
+        ) : (
+          <>
+            {role !== undefined && role.manifests.length > 1 && <ManifestSwitcher role={role} shownHash={hash} />}
+            <RoleStatus role={role} shownHash={hash} />
+            {hash !== null && (
+              <Suspense fallback={<p className="text-muted-foreground">Loading the manifest…</p>}>
+                <ManifestPages hash={hash} />
+              </Suspense>
+            )}
+          </>
+        )}
+      </div>
+    </ManifestLinksContext>
   );
 }
 
-/** The page of the role over the loaded manifest, or why the manifest is missing. */
-function ManifestPages({ roleRef, hash }: { roleRef: RoleRef; hash: string }) {
+/**
+ * The page of the role over the loaded manifest, or why the manifest is missing. It mounts only once the manifest is
+ * loaded, so the anchor of the address is revealed after the page has rendered its elements.
+ */
+function ManifestPages({ hash }: { hash: string }) {
   const result = useManifest(hash);
+  useRevealAnchor();
   switch (result.kind) {
     case "loaded":
-      return <Outlet context={{ roleRef, manifest: result.manifest } satisfies RoleOutletContext} />;
+      return <Outlet context={{ manifest: result.manifest } satisfies RoleOutletContext} />;
     case "not-found":
       return <p>The server has no manifest {shortHash(hash)}: no instance runs it.</p>;
     case "failed":

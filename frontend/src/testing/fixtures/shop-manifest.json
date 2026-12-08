@@ -1,0 +1,1525 @@
+{
+  "commands": [
+    {
+      "name": "add_product",
+      "version": 1,
+      "type": "examples.shop.logic.AddProductCommand",
+      "doc": "Adds a product to the catalog or replaces the one with the same SKU.",
+      "schema": {
+        "$ref": "#/$defs/AddProductCommand",
+        "$defs": {
+          "AddProductCommand": {
+            "title": "AddProductCommand",
+            "description": "Adds a product to the catalog or replaces the one with the same SKU.",
+            "type": "object",
+            "properties": {
+              "product": {
+                "$ref": "#/$defs/Product"
+              }
+            },
+            "required": ["product"]
+          },
+          "Product": {
+            "title": "Product",
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "stock": {
+                "type": "integer"
+              }
+            },
+            "required": ["sku", "name", "price", "stock"]
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "None",
+      "result_schema": {
+        "type": "null"
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.add_product",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "staff",
+            "dependency": "staff_member"
+          },
+          {
+            "parameter": "command",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict"],
+      "guards": ["current_customer", "staff_member"],
+      "inputs": ["api_key"],
+      "kind": "atomic",
+      "events": []
+    },
+    {
+      "name": "cancel_order",
+      "version": 1,
+      "type": "examples.shop.logic.CancelOrderCommand",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/CancelOrderCommand",
+        "$defs": {
+          "CancelOrderCommand": {
+            "title": "CancelOrderCommand",
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              }
+            },
+            "required": ["order_id"]
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "examples.shop.domain.Order",
+      "result_schema": {
+        "$ref": "#/$defs/Order",
+        "$defs": {
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.cancel_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "command",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict", "cancel_order.audit"],
+      "guards": ["current_customer"],
+      "inputs": ["api_key"],
+      "kind": "atomic",
+      "events": ["order_cancelled"]
+    },
+    {
+      "name": "pay_order",
+      "version": 1,
+      "type": "examples.shop.logic.PayOrderCommand",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/PayOrderCommand",
+        "$defs": {
+          "PayOrderCommand": {
+            "title": "PayOrderCommand",
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              }
+            },
+            "required": ["order_id"]
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "examples.shop.domain.Order",
+      "result_schema": {
+        "$ref": "#/$defs/Order",
+        "$defs": {
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.pay_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "command",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict", "pay_order.audit"],
+      "guards": ["current_customer"],
+      "inputs": ["api_key"],
+      "kind": "staged",
+      "events": ["order_paid"]
+    },
+    {
+      "name": "place_order",
+      "version": 1,
+      "type": "examples.shop.logic.PlaceOrderCommand",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/PlaceOrderCommand",
+        "$defs": {
+          "PlaceOrderCommand": {
+            "title": "PlaceOrderCommand",
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              }
+            },
+            "required": ["sku", "quantity"]
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "examples.shop.domain.Order",
+      "result_schema": {
+        "$ref": "#/$defs/Order",
+        "$defs": {
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.place_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "command",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict", "place_order.audit"],
+      "guards": ["current_customer"],
+      "inputs": ["api_key"],
+      "kind": "atomic",
+      "events": ["order_placed"]
+    }
+  ],
+  "queries": [
+    {
+      "name": "get_order",
+      "version": 1,
+      "type": "examples.shop.logic.GetOrderQuery",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/GetOrderQuery",
+        "$defs": {
+          "GetOrderQuery": {
+            "title": "GetOrderQuery",
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              }
+            },
+            "required": ["order_id"]
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "examples.shop.domain.Order",
+      "result_schema": {
+        "$ref": "#/$defs/Order",
+        "$defs": {
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.get_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "query",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict"],
+      "guards": ["current_customer"],
+      "inputs": ["api_key"]
+    },
+    {
+      "name": "list_products",
+      "version": 1,
+      "type": "examples.shop.logic.ListProductsQuery",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/ListProductsQuery",
+        "$defs": {
+          "ListProductsQuery": {
+            "title": "ListProductsQuery",
+            "type": "object",
+            "properties": {},
+            "required": []
+          }
+        }
+      },
+      "schema_error": null,
+      "result": "collections.abc.Sequence[examples.shop.domain.Product]",
+      "result_schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Product"
+        },
+        "$defs": {
+          "Product": {
+            "title": "Product",
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "stock": {
+                "type": "integer"
+              }
+            },
+            "required": ["sku", "name", "price", "stock"]
+          }
+        }
+      },
+      "result_schema_error": null,
+      "handler": {
+        "path": "examples.shop.logic.list_products",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "query",
+            "dependency": "message"
+          }
+        ]
+      },
+      "middlewares": ["retry_on_conflict"],
+      "guards": [],
+      "inputs": []
+    }
+  ],
+  "events": [
+    {
+      "name": "order_cancelled",
+      "version": 1,
+      "type": "examples.shop.logic.OrderCancelled",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/OrderCancelled",
+        "$defs": {
+          "OrderCancelled": {
+            "title": "OrderCancelled",
+            "type": "object",
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              }
+            },
+            "required": ["order"]
+          },
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "schema_error": null,
+      "handlers": [
+        {
+          "handler": {
+            "path": "examples.shop.logic.notify_cancellation",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "notify_cancellation",
+          "kind": "staged",
+          "events": []
+        }
+      ]
+    },
+    {
+      "name": "order_paid",
+      "version": 1,
+      "type": "examples.shop.logic.OrderPaid",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/OrderPaid",
+        "$defs": {
+          "OrderPaid": {
+            "title": "OrderPaid",
+            "type": "object",
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              },
+              "payment_id": {
+                "type": "string"
+              }
+            },
+            "required": ["order", "payment_id"]
+          },
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "schema_error": null,
+      "handlers": [
+        {
+          "handler": {
+            "path": "examples.shop.logic.ship_order",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "ship_order",
+          "kind": "staged",
+          "events": ["order_shipped"]
+        }
+      ]
+    },
+    {
+      "name": "order_placed",
+      "version": 1,
+      "type": "examples.shop.logic.OrderPlaced",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/OrderPlaced",
+        "$defs": {
+          "OrderPlaced": {
+            "title": "OrderPlaced",
+            "type": "object",
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              }
+            },
+            "required": ["order"]
+          },
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "schema_error": null,
+      "handlers": [
+        {
+          "handler": {
+            "path": "examples.shop.logic.confirm_order",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "confirm_order",
+          "kind": "staged",
+          "events": []
+        },
+        {
+          "handler": {
+            "path": "examples.shop.logic.reserve_stock",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "reserve_stock",
+          "kind": "atomic",
+          "events": ["out_of_stock"]
+        }
+      ]
+    },
+    {
+      "name": "order_shipped",
+      "version": 1,
+      "type": "examples.shop.logic.OrderShipped",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/OrderShipped",
+        "$defs": {
+          "OrderShipped": {
+            "title": "OrderShipped",
+            "type": "object",
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              },
+              "tracking_number": {
+                "type": "string"
+              }
+            },
+            "required": ["order", "tracking_number"]
+          },
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "schema_error": null,
+      "handlers": [
+        {
+          "handler": {
+            "path": "examples.shop.logic.notify_shipment",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "notify_shipment",
+          "kind": "staged",
+          "events": []
+        }
+      ]
+    },
+    {
+      "name": "out_of_stock",
+      "version": 1,
+      "type": "examples.shop.logic.OutOfStock",
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/OutOfStock",
+        "$defs": {
+          "OutOfStock": {
+            "title": "OutOfStock",
+            "type": "object",
+            "properties": {
+              "order": {
+                "$ref": "#/$defs/Order"
+              }
+            },
+            "required": ["order"]
+          },
+          "Order": {
+            "title": "Order",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "customer_id": {
+                "type": "string"
+              },
+              "customer_email": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "string",
+                "format": "decimal"
+              },
+              "status": {
+                "$ref": "#/$defs/OrderStatus"
+              }
+            },
+            "required": ["id", "customer_id", "customer_email", "sku", "quantity", "total", "status"]
+          },
+          "OrderStatus": {
+            "title": "OrderStatus",
+            "enum": ["cancelled", "paid", "placed", "shipped"]
+          }
+        }
+      },
+      "schema_error": null,
+      "handlers": [
+        {
+          "handler": {
+            "path": "examples.shop.logic.cancel_unavailable_order",
+            "doc": null,
+            "arguments": [
+              {
+                "parameter": "event",
+                "dependency": "message"
+              }
+            ]
+          },
+          "middlewares": ["retry_on_conflict"],
+          "guards": [],
+          "inputs": [],
+          "name": "cancel_unavailable_order",
+          "kind": "atomic",
+          "events": ["order_cancelled"]
+        }
+      ]
+    }
+  ],
+  "message_middlewares": [
+    {
+      "name": "cancel_order.audit",
+      "function": {
+        "path": "examples.shop.logic.audit",
+        "doc": "Records which customer sent the message before it runs.",
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "message_id",
+            "dependency": "message_id"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pay_order.audit",
+      "function": {
+        "path": "examples.shop.logic.audit",
+        "doc": "Records which customer sent the message before it runs.",
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "message_id",
+            "dependency": "message_id"
+          }
+        ]
+      }
+    },
+    {
+      "name": "place_order.audit",
+      "function": {
+        "path": "examples.shop.logic.audit",
+        "doc": "Records which customer sent the message before it runs.",
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          },
+          {
+            "parameter": "message_id",
+            "dependency": "message_id"
+          }
+        ]
+      }
+    },
+    {
+      "name": "retry_on_conflict",
+      "function": {
+        "path": "examples.shop.logic.retry_on_conflict",
+        "doc": "Runs the handler up to three times while a concurrent write conflicts with it.",
+        "arguments": []
+      }
+    }
+  ],
+  "guards": [
+    {
+      "name": "current_customer",
+      "type": "examples.shop.domain.Customer",
+      "function": {
+        "path": "examples.shop.logic.current_customer",
+        "doc": "The customer the key of the request belongs to.",
+        "arguments": [
+          {
+            "parameter": "key",
+            "dependency": "api_key"
+          }
+        ]
+      }
+    },
+    {
+      "name": "staff_member",
+      "type": "examples.shop.domain.StaffMember",
+      "function": {
+        "path": "examples.shop.logic.staff_member",
+        "doc": "Lets only the staff manage the catalog.",
+        "arguments": [
+          {
+            "parameter": "customer",
+            "dependency": "current_customer"
+          }
+        ]
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "name": "api_key",
+      "type": "examples.shop.logic.ApiKey",
+      "doc": null
+    }
+  ],
+  "effects": [
+    {
+      "name": "book_shipment",
+      "version": 1,
+      "type": "examples.shop.effects.BookShipmentEffect",
+      "category": "ExternalWriteEffect",
+      "doc": "Returns the tracking number of the parcel.",
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_book_shipment",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          },
+          {
+            "parameter": "effect_id",
+            "dependency": "effect_id"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "charge_card",
+      "version": 1,
+      "type": "examples.shop.effects.ChargeCardEffect",
+      "category": "ExternalWriteEffect",
+      "doc": "Returns the id of the payment, a retry with the same effect id charges once.",
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_charge_card",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "session",
+            "dependency": "payment_session"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          },
+          {
+            "parameter": "effect_id",
+            "dependency": "effect_id"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "create_order",
+      "version": 1,
+      "type": "examples.shop.effects.CreateOrderEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": "The id of the order comes from the id of the effect, so a retry returns the order its first attempt created.",
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_create_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "work",
+            "dependency": "unit_of_work"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          },
+          {
+            "parameter": "effect_id",
+            "dependency": "effect_id"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "fidem.new_uuid",
+      "version": 1,
+      "type": "fidem.core.stdlib.NewUuidEffect",
+      "category": "InternalEffect",
+      "doc": "A random UUID of version 4.",
+      "handler": {
+        "path": "fidem.core.stdlib._new_uuid",
+        "doc": null,
+        "arguments": []
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "fidem.now",
+      "version": 1,
+      "type": "fidem.core.stdlib.NowEffect",
+      "category": "InternalEffect",
+      "doc": "The current time in UTC with the time zone.",
+      "handler": {
+        "path": "fidem.core.stdlib._now",
+        "doc": null,
+        "arguments": []
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "fidem.random_bytes",
+      "version": 1,
+      "type": "fidem.core.stdlib.RandomBytesEffect",
+      "category": "InternalEffect",
+      "doc": "`size` random bytes of cryptographic strength, for example for a token.",
+      "handler": {
+        "path": "fidem.core.stdlib._random_bytes",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "fidem.random_int",
+      "version": 1,
+      "type": "fidem.core.stdlib.RandomIntEffect",
+      "category": "InternalEffect",
+      "doc": "A random integer from 0 to `below`, excluding `below`, of cryptographic strength.",
+      "handler": {
+        "path": "fidem.core.stdlib._random_int",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "fidem.write_outbox",
+      "version": 1,
+      "type": "fidem.core.outbox.writing.WriteOutboxEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": "Writes a delivery of each event to each of its handlers and skips the deliveries already written.",
+      "handler": {
+        "path": "fidem.ext.memory.MemoryOutbox._write",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "transaction_events",
+            "dependency": "fidem.memory.transaction_events"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "find_customer",
+      "version": 1,
+      "type": "examples.shop.effects.FindCustomerEffect",
+      "category": "DatabaseReadEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_find_customer",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "get_order",
+      "version": 1,
+      "type": "examples.shop.effects.GetOrderEffect",
+      "category": "DatabaseReadEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_get_order",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "get_product",
+      "version": 1,
+      "type": "examples.shop.effects.GetProductEffect",
+      "category": "DatabaseReadEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_get_product",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "list_products",
+      "version": 1,
+      "type": "examples.shop.effects.ListProductsEffect",
+      "category": "DatabaseReadEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_list_products",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "record_audit",
+      "version": 1,
+      "type": "examples.shop.effects.RecordAuditEffect",
+      "category": "InternalEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_record_audit",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "trail",
+            "dependency": "audit_trail"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "release_stock",
+      "version": 1,
+      "type": "examples.shop.effects.ReleaseStockEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_release_stock",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "work",
+            "dependency": "unit_of_work"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "reserve_stock",
+      "version": 1,
+      "type": "examples.shop.effects.ReserveStockEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": "Takes the quantity from the stock, `False` when the stock has less and nothing is taken.",
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_reserve_stock",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "work",
+            "dependency": "unit_of_work"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "save_product",
+      "version": 1,
+      "type": "examples.shop.effects.SaveProductEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_save_product",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "work",
+            "dependency": "unit_of_work"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "send_email",
+      "version": 1,
+      "type": "examples.shop.effects.SendEmailEffect",
+      "category": "ExternalWriteEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_send_email",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "queue",
+            "dependency": "mail_queue"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    },
+    {
+      "name": "set_order_status",
+      "version": 1,
+      "type": "examples.shop.effects.SetOrderStatusEffect",
+      "category": "DatabaseWriteEffect",
+      "doc": null,
+      "handler": {
+        "path": "examples.shop.infrastructure.handle_set_order_status",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "work",
+            "dependency": "unit_of_work"
+          },
+          {
+            "parameter": "effect",
+            "dependency": "effect"
+          }
+        ]
+      },
+      "middlewares": ["log_slow_effects"]
+    }
+  ],
+  "effect_middlewares": [
+    {
+      "name": "log_slow_effects",
+      "function": {
+        "path": "examples.shop.infrastructure.log_slow_effects",
+        "doc": null,
+        "arguments": []
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "audit_trail",
+      "type": "examples.shop.infrastructure.AuditTrail",
+      "lifetime": "message",
+      "factory": {
+        "path": "examples.shop.infrastructure.audit_trail",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          }
+        ]
+      }
+    },
+    {
+      "name": "effect",
+      "type": "fidem.core.effects.Effect",
+      "lifetime": "effect",
+      "factory": null
+    },
+    {
+      "name": "effect_id",
+      "type": "fidem.core.effects.EffectId",
+      "lifetime": "effect",
+      "factory": null
+    },
+    {
+      "name": "environment",
+      "type": "fidem.core.environment.Environment",
+      "lifetime": "service",
+      "factory": null
+    },
+    {
+      "name": "examples.shop.infrastructure.Settings",
+      "type": "examples.shop.infrastructure.Settings",
+      "lifetime": "application",
+      "factory": {
+        "path": "fidem._dependencies.instance.<locals>.factory",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "fidem.application",
+      "type": "fidem._fidem.ApplicationInfo",
+      "lifetime": "application",
+      "factory": {
+        "path": "fidem._dependencies.instance.<locals>.factory",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "fidem.ext.msgspec.MsgspecSerializer",
+      "type": "fidem.ext.msgspec.MsgspecSerializer",
+      "lifetime": "application",
+      "factory": {
+        "path": "fidem._dependencies.instance.<locals>.factory",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "fidem.memory.transaction_events",
+      "type": "fidem.ext.memory._TransactionEvents",
+      "lifetime": "transaction",
+      "factory": {
+        "path": "fidem.ext.memory.MemoryOutbox._transaction_events",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "fidem.outbox_dispatcher",
+      "type": "fidem.core.outbox.dispatcher.OutboxDispatcher",
+      "lifetime": "service",
+      "factory": {
+        "path": "fidem.ext.memory.MemoryOutbox._dispatcher",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "environment",
+            "dependency": "environment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mail_queue",
+      "type": "examples.shop.infrastructure.MailQueue",
+      "lifetime": "application",
+      "factory": {
+        "path": "examples.shop.infrastructure.mail_queue",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "mail_sender",
+      "type": "examples.shop.infrastructure.MailSender",
+      "lifetime": "service",
+      "factory": {
+        "path": "examples.shop.infrastructure.mail_sender",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "settings",
+            "dependency": "examples.shop.infrastructure.Settings"
+          },
+          {
+            "parameter": "queue",
+            "dependency": "mail_queue"
+          }
+        ]
+      }
+    },
+    {
+      "name": "message",
+      "type": "fidem.core.messages.Message",
+      "lifetime": "message",
+      "factory": null
+    },
+    {
+      "name": "message_id",
+      "type": "fidem.core.messages.MessageId",
+      "lifetime": "message",
+      "factory": null
+    },
+    {
+      "name": "payment_session",
+      "type": "examples.shop.infrastructure.PaymentSession",
+      "lifetime": "effect",
+      "factory": {
+        "path": "examples.shop.infrastructure.payment_session",
+        "doc": null,
+        "arguments": [
+          {
+            "parameter": "settings",
+            "dependency": "examples.shop.infrastructure.Settings"
+          }
+        ]
+      }
+    },
+    {
+      "name": "store",
+      "type": "examples.shop.infrastructure.Store",
+      "lifetime": "application",
+      "factory": {
+        "path": "examples.shop.infrastructure.store",
+        "doc": null,
+        "arguments": []
+      }
+    },
+    {
+      "name": "transaction_context",
+      "type": "fidem.core.transactions.TransactionContext",
+      "lifetime": "transaction",
+      "factory": null
+    },
+    {
+      "name": "unit_of_work",
+      "type": "examples.shop.infrastructure.UnitOfWork",
+      "lifetime": "transaction",
+      "factory": {
+        "path": "examples.shop.infrastructure.unit_of_work",
+        "doc": "An error of the transaction is raised at the yield and discards its writes.",
+        "arguments": [
+          {
+            "parameter": "store",
+            "dependency": "store"
+          }
+        ]
+      }
+    }
+  ]
+}

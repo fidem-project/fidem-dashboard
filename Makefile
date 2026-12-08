@@ -1,7 +1,9 @@
 # The server lives in backend/ and the frontend in frontend/, each with its own tools. The targets run from the root.
 BACKEND := uv --directory backend run
-# prek checks the whole repository, so it runs from the root with the environment of backend.
-PREK := uv run --project backend prek
+# Runs a command from the root with the environment of backend: prek checks the whole repository, and the examples
+# import each other from the root.
+BACKEND_ENV := uv run --project backend
+PREK := $(BACKEND_ENV) prek
 FRONTEND := pnpm --dir frontend
 PYTEST := $(BACKEND) pytest -n auto --maxprocesses 8
 
@@ -22,6 +24,8 @@ install:
 format:
 	$(BACKEND) ruff check --fix
 	$(BACKEND) ruff format
+	$(BACKEND_ENV) ruff check --config backend/pyproject.toml --fix examples
+	$(BACKEND_ENV) ruff format --config backend/pyproject.toml examples
 	$(FRONTEND) run format
 
 # The same checks as the git hooks. no-commit-to-branch checks the current branch, and CI also runs on main.
@@ -50,6 +54,12 @@ types:
 		> frontend/src/protocol.gen.ts
 	$(FRONTEND) exec prettier --write src/protocol.gen.ts
 
+# The manifest of the shop is a fixture of the frontend, so a change of the example or of fidem regenerates it.
+.PHONY: fixtures
+fixtures:
+	$(BACKEND_ENV) python -m examples.shop.manifest > frontend/src/testing/fixtures/shop-manifest.json
+	$(FRONTEND) exec prettier --write src/testing/fixtures/shop-manifest.json
+
 .PHONY: image
 image:
 	docker build --tag fidem-dashboard:dev .
@@ -75,3 +85,9 @@ dev-server:
 .PHONY: dev-frontend
 dev-frontend:
 	$(FRONTEND) run dev
+
+# The shop connects to make dev through the proxy of Vite, with the token make dev-server starts with.
+.PHONY: example
+example:
+	DASHBOARD_URL="$${DASHBOARD_URL:-ws://localhost:5173/agent}" DASHBOARD_TOKEN="$${FIDEM_DASHBOARD_TOKEN:-dev}" \
+		$(BACKEND_ENV) python -m examples.shop

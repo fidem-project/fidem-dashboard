@@ -3,11 +3,12 @@ import type { RouteObject } from "react-router";
 import { Layout } from "@/app/layout";
 import { Applications } from "@/app/routes/applications";
 import { DeclarationRoute } from "@/app/routes/declaration";
+import { ExecutionGraphRoute } from "@/app/routes/execution-graph";
 import { NotFound } from "@/app/routes/not-found";
 import { RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
 import { RouteStub } from "@/app/routes/route-stub";
-import { DECLARATION_SEGMENTS, ROLE_PATH } from "@/config/paths";
+import { DECLARATION_SEGMENTS, EXECUTION_GRAPH_SEGMENT, ROLE_PATH } from "@/config/paths";
 
 /** The routes of the app: the browser router of `main.tsx` and the memory router of the tests share them. */
 export const routes: RouteObject[] = [
@@ -24,7 +25,7 @@ export const routes: RouteObject[] = [
           { path: `${DECLARATION_SEGMENTS.query}/:name`, element: <DeclarationRoute kind="query" /> },
           { path: `${DECLARATION_SEGMENTS.event}/:name`, element: <DeclarationRoute kind="event" /> },
           { path: `${DECLARATION_SEGMENTS.effect}/:name`, element: <DeclarationRoute kind="effect" /> },
-          { path: "graph", element: <RouteStub title="Execution graph" /> },
+          { path: EXECUTION_GRAPH_SEGMENT, element: <ExecutionGraphRoute /> },
           { path: "di", element: <RouteStub title="DI graph" /> },
         ],
       },

@@ -4,7 +4,7 @@ import { DeclarationLink } from "@/entities/manifest/components/declaration-link
 import { DeclarationPage, TypeFacts } from "@/features/declaration/components/declaration-page";
 import { JsonSchema } from "@/features/declaration/components/json-schema";
 import { MessageHandler } from "@/features/declaration/components/message-handler";
-import { handlerAnchorId } from "@/features/declaration/utils/handler-anchor";
+import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
 import { findPublishers } from "@/features/declaration/utils/publishers";
 import type { Event, EventHandler, Manifest } from "@/protocol.gen";
 

@@ -4,7 +4,9 @@ import { createMemoryRouter } from "react-router";
 
 import { createApp } from "@/app/app";
 import { routes } from "@/app/router";
+import { manifestSearch } from "@/config/paths";
 import type { ErrorObject, GetManifestParams, Manifest, Registry } from "@/protocol.gen";
+import { registryOfWeb, runs, WEB_PATH } from "@/testing/build-registry";
 import { connectClient, type FakeSockets, type SentRequest } from "@/testing/fake-socket";
 
 /** Renders the whole app at the path with a real client over fake sockets, which the returned server drives. */
@@ -13,6 +15,18 @@ export function renderApp(path = "/") {
   const user = userEvent.setup();
   render(createApp(client, createMemoryRouter(routes, { initialEntries: [path] })));
   return { user, server: new FakeServer(sockets) };
+}
+
+/**
+ * Opens a page of the role `web` by a direct link, with the manifest picked in the address, and loads the manifest:
+ * `page` is the path after the role, empty for the catalog.
+ */
+export async function openRolePage(page: string, hash: string, manifest: Manifest) {
+  const app = renderApp(`${WEB_PATH}${page}${manifestSearch(hash)}`);
+  app.server.acceptConnection();
+  await app.server.sendRegistry(registryOfWeb(runs(hash, 1)));
+  await app.server.sendManifest(hash, manifest);
+  return app;
 }
 
 /** The server side of the fake sockets: opens connections, answers the subscription and the requests of manifests. */

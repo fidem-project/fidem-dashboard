@@ -1,0 +1,54 @@
+import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
+import { cn } from "cn";
+import type { MouseEvent } from "react";
+import { Link } from "react-router";
+
+import type { GraphNode, NodeTone } from "@/components/graph/graph";
+import { Badge } from "@/components/ui/badge";
+
+/** The node of React Flow: the node of the graph and whether it is out of the part the reader looks at. */
+export type GraphFlowNode = Node<{ readonly node: GraphNode; readonly dimmed: boolean }, "graph">;
+
+const TONES = {
+  blue: "border-l-blue-500",
+  violet: "border-l-violet-500",
+  amber: "border-l-amber-500",
+} as const satisfies Record<NodeTone, string>;
+
+/**
+ * A node of a layered graph: its kind above the label, which leads to its page. The data attribute tells a dimmed node
+ * apart for the tests, as the reader tells it by its faded color.
+ */
+export function GraphNodeView({ data: { node, dimmed }, selected }: NodeProps<GraphFlowNode>) {
+  return (
+    <div
+      data-dimmed={dimmed}
+      className={cn(
+        "bg-card text-card-foreground rounded-md border border-l-4 px-3 py-2 shadow-xs transition-opacity",
+        TONES[node.tone],
+        selected && "ring-ring ring-2",
+        dimmed && "opacity-30",
+      )}
+    >
+      {/* Edges attach to the handles, and nothing connects to them: they are measured, so they are hidden, not removed. */}
+      <Handle type="target" position={Position.Left} isConnectable={false} className="invisible" />
+      <p className="text-muted-foreground text-xs">{node.kind}</p>
+      <p className="flex items-center gap-2 whitespace-nowrap">
+        <Link to={node.link} onClick={keepSelection} className="font-mono text-sm underline-offset-4 hover:underline">
+          {node.label}
+        </Link>
+        {node.marks.map((mark) => (
+          <Badge key={mark} variant="secondary">
+            {mark}
+          </Badge>
+        ))}
+      </p>
+      <Handle type="source" position={Position.Right} isConnectable={false} className="invisible" />
+    </div>
+  );
+}
+
+/** Following the link of a node does not pick the node. */
+function keepSelection(event: MouseEvent) {
+  event.stopPropagation();
+}

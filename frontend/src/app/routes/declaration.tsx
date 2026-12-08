@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 
-import { LocalExecutionGraph } from "@/app/routes/lazy-graphs";
 import { useRoleOutlet } from "@/app/routes/role-outlet";
-import { GraphSuspense } from "@/components/graph/graph-suspense";
 import { HeadedSection } from "@/components/headed-section";
 import type { PagedDeclaration } from "@/config/paths";
 import { findByName } from "@/entities/manifest/utils/find-by-name";
@@ -11,6 +9,8 @@ import { CommandPage, QueryPage } from "@/features/declaration/components/comman
 import { EffectPage } from "@/features/declaration/components/effect-page";
 import { EventPage } from "@/features/declaration/components/event-page";
 import { MissingDeclaration } from "@/features/declaration/components/missing-declaration";
+import { EffectGraph } from "@/features/dependency-graph/components/effect-graph";
+import { LocalExecutionGraph } from "@/features/execution-graph/components/local-execution-graph";
 import type { Manifest } from "@/protocol.gen";
 
 /** The page of the command, the query, the event or the effect the address names, in the shown manifest. */
@@ -49,7 +49,15 @@ function declarationPage(manifest: Manifest, kind: PagedDeclaration, name: strin
     }
     case "effect": {
       const effect = findByName(manifest.effects, name);
-      return effect && <EffectPage effect={effect} manifest={manifest} />;
+      return (
+        effect && (
+          <EffectPage effect={effect} manifest={manifest}>
+            <HeadedSection title="Handler graph">
+              <EffectGraph manifest={manifest} effect={effect} />
+            </HeadedSection>
+          </EffectPage>
+        )
+      );
     }
   }
 }
@@ -59,9 +67,7 @@ function ExecutionGraphSection({ kind, name }: { kind: "command" | "event"; name
   const { manifest } = useRoleOutlet();
   return (
     <HeadedSection title="Execution graph">
-      <GraphSuspense>
-        <LocalExecutionGraph manifest={manifest} kind={kind} name={name} />
-      </GraphSuspense>
+      <LocalExecutionGraph manifest={manifest} kind={kind} name={name} />
     </HeadedSection>
   );
 }

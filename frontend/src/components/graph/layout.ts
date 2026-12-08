@@ -1,6 +1,8 @@
 import type { ElkNode } from "elkjs/lib/elk-api";
 import ELK from "elkjs/lib/elk.bundled.js";
 
+import { type Link, linkId } from "@/components/graph/graph";
+
 export interface Position {
   readonly x: number;
   readonly y: number;
@@ -13,11 +15,6 @@ export interface Size {
 
 export interface SizedNode extends Size {
   readonly id: string;
-}
-
-export interface Link {
-  readonly source: string;
-  readonly target: string;
 }
 
 /** The top left corners of the nodes and the size of the whole graph, which starts at the origin. */
@@ -53,9 +50,4 @@ export async function layOut(nodes: readonly SizedNode[], links: readonly Link[]
     positions: new Map(graph.children?.map(({ id, x = 0, y = 0 }) => [id, { x, y }])),
     size: { width: graph.width ?? 0, height: graph.height ?? 0 },
   };
-}
-
-/** A graph has at most one link from a node to another, so the pair names the link. */
-export function linkId(source: string, target: string): string {
-  return `${source}->${target}`;
 }

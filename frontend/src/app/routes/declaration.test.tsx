@@ -25,9 +25,9 @@ function openPage(page: string, manifest: Manifest) {
   return openRolePage(page, HASH, manifest);
 }
 
-/** The value of a term of the facts of the page. */
-function fact(term: string): HTMLElement {
-  const value = screen.getByText(term, { selector: "dt" }).nextElementSibling;
+/** The value of a term of the facts of the page or of a part of it. */
+function fact(term: string, container: HTMLElement = document.body): HTMLElement {
+  const value = within(container).getByText(term, { selector: "dt" }).nextElementSibling;
   if (!(value instanceof HTMLElement)) {
     throw new Error(`The term ${term} has no value`);
   }
@@ -188,7 +188,7 @@ describe("Event", () => {
     const notify = screen.getByRole("region", { name: "notify_recipient staged" });
     expect(notify).toHaveAttribute("id", "handler-notify_recipient");
     expect(within(notify).getByText("Emails the recipient.")).toBeInTheDocument();
-    expect(within(notify).getByRole("link", { name: "audit" })).toBeInTheDocument();
+    expect(within(fact("Middlewares", notify)).getByRole("link", { name: "audit" })).toBeInTheDocument();
     expect(within(notify).getByRole("link", { name: "recipient_notified" })).toHaveAttribute(
       "href",
       `${WEB_PATH}/events/recipient_notified${MANIFEST_QUERY}`,
@@ -248,10 +248,16 @@ describe("Effect", () => {
     expect(screen.getByText("Sends an email.")).toBeInTheDocument();
     expect(fact("Version")).toHaveTextContent("3");
     expect(fact("Category")).toHaveTextContent("ExternalWriteEffect");
-    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", catalogHref("dependency-mailer"));
-    expect(screen.getByRole("link", { name: "effect" })).toHaveAttribute("href", catalogHref("dependency-effect"));
+    expect(within(fact("Arguments")).getByRole("link", { name: "mailer" })).toHaveAttribute(
+      "href",
+      catalogHref("dependency-mailer"),
+    );
+    expect(within(fact("Arguments")).getByRole("link", { name: "effect" })).toHaveAttribute(
+      "href",
+      catalogHref("dependency-effect"),
+    );
     expect(within(fact("Middlewares")).getByRole("listitem")).toHaveTextContent("timeout Gives up.");
-    expect(screen.getByRole("link", { name: "timeout" })).toHaveAttribute(
+    expect(within(fact("Middlewares")).getByRole("link", { name: "timeout" })).toHaveAttribute(
       "href",
       catalogHref("effect-middleware-timeout"),
     );

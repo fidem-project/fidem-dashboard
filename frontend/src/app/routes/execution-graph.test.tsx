@@ -1,12 +1,12 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { loadLocalExecutionGraph } from "@/app/routes/lazy-graphs";
+import { loadLayeredGraph } from "@/components/graph/load-layered-graph";
 import { manifestSearch } from "@/config/paths";
 import { buildManifest, buildQuery } from "@/testing/build-manifest";
 import { WEB_PATH } from "@/testing/build-registry";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
-import { findLaidOutGraph, graphNode } from "@/testing/graph";
+import { findLaidOutGraph, graphNode, isDimmed } from "@/testing/graph";
 import { openRolePage } from "@/testing/render-app";
 
 const HASH = "4b7e19c2d0a35f86e1c7";
@@ -24,10 +24,6 @@ async function openGraph() {
 /** The link that names the node, its label is unique in the graph. */
 function nodeLink(graph: HTMLElement, label: string): HTMLElement {
   return within(graph).getByRole("link", { name: label });
-}
-
-function isDimmed(graph: HTMLElement, label: string): boolean {
-  return nodeLink(graph, label).closest("[data-dimmed]")?.getAttribute("data-dimmed") === "true";
 }
 
 /** The empty field under the nodes, it has no role of its own. */
@@ -134,7 +130,7 @@ describe("Execution graph", () => {
     // only within an awaited act: the act waits for the graph.
     await act(async () => {
       fireEvent.click(nodeLink(graph, "place_order"));
-      await loadLocalExecutionGraph();
+      await loadLayeredGraph();
     });
 
     expect(await screen.findByRole("heading", { name: /Command/ })).toHaveTextContent("place_order");

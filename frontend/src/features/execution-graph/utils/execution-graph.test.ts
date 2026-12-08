@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildExecutionGraph, pathsThrough, reachableFrom } from "@/features/execution-graph/utils/execution-graph";
+import { pathsThrough, reachableFrom } from "@/components/graph/walk";
+import { buildExecutionGraph } from "@/features/execution-graph/utils/execution-graph";
 import { buildCommand, buildEvent, buildEventHandler, buildManifest } from "@/testing/build-manifest";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
 

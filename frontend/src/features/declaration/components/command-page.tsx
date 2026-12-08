@@ -65,7 +65,7 @@ function RequestSections({ request, manifest }: { request: Command | Query; mani
         <JsonSchema schema={request.result_schema} error={request.result_schema_error} />
       </HeadedSection>
       <HeadedSection title="Handler">
-        <MessageHandler handler={request} manifest={manifest} />
+        <MessageHandler handler={request} label={request.name} manifest={manifest} />
       </HeadedSection>
     </>
   );

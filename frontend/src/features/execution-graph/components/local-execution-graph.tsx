@@ -1,6 +1,7 @@
 import { LayeredGraph } from "@/components/graph/layered-graph";
 import { useManifestLinks } from "@/entities/manifest/hooks/manifest-links";
-import { buildExecutionGraph, declarationNodeId, pathsThrough } from "@/features/execution-graph/utils/execution-graph";
+import { pathsThrough } from "@/components/graph/walk";
+import { buildExecutionGraph, declarationNodeId } from "@/features/execution-graph/utils/execution-graph";
 import { toGraphNode } from "@/features/execution-graph/utils/graph-node";
 import type { Manifest } from "@/protocol.gen";
 

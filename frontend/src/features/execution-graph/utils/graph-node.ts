@@ -1,12 +1,12 @@
 import type { GraphNode } from "@/components/graph/graph";
-import { declarationPath } from "@/config/paths";
 import type { ManifestLinks } from "@/entities/manifest/hooks/manifest-links";
 import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
+import { declarationTo } from "@/entities/manifest/utils/manifest-to";
 import { handlerLabel } from "@/entities/manifest/utils/handler-label";
 import type { ExecutionNode } from "@/features/execution-graph/utils/execution-graph";
 
 /** The node as the canvas shows it: its kind, color and marks, and the page it leads to on the same manifest. */
-export function toGraphNode(node: ExecutionNode, { role, search }: ManifestLinks): GraphNode {
+export function toGraphNode(node: ExecutionNode, links: ManifestLinks): GraphNode {
   switch (node.kind) {
     case "command":
       return {
@@ -14,7 +14,7 @@ export function toGraphNode(node: ExecutionNode, { role, search }: ManifestLinks
         kind: "command",
         tone: "blue",
         label: node.name,
-        link: { pathname: declarationPath(role, "command", node.name), search },
+        link: declarationTo(links, "command", node.name),
         marks: node.staged ? ["staged"] : [],
         selectable: true,
       };
@@ -24,9 +24,7 @@ export function toGraphNode(node: ExecutionNode, { role, search }: ManifestLinks
         kind: "event",
         tone: "amber",
         label: node.name,
-        link: { pathname: declarationPath(role, "event", node.name), search },
-        marks: [],
-        selectable: false,
+        link: declarationTo(links, "event", node.name),
       };
     case "handler":
       return {
@@ -34,9 +32,8 @@ export function toGraphNode(node: ExecutionNode, { role, search }: ManifestLinks
         kind: "event handler",
         tone: "violet",
         label: handlerLabel(node.event, node.name),
-        link: { pathname: declarationPath(role, "event", node.event), search, hash: handlerAnchorId(node.name) },
+        link: declarationTo(links, "event", node.event, handlerAnchorId(node.name)),
         marks: node.staged ? ["staged"] : [],
-        selectable: false,
       };
   }
 }

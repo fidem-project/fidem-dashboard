@@ -19,31 +19,39 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { GraphNode } from "@/components/graph/graph";
 import { type GraphFlowNode, GraphNodeView } from "@/components/graph/graph-node-view";
-import { type Link, layOut, linkId, type Position } from "@/components/graph/layout";
+import { FIT_PADDING, fitGraph, MAX_ZOOM, MIN_ZOOM } from "@/components/graph/fit";
+import { type Layout, type Link, layOut, linkId } from "@/components/graph/layout";
 
 interface LayeredGraphProps {
   readonly label: string;
   readonly nodes: readonly GraphNode[];
   readonly links: readonly Link[];
-  /** The nodes the reader looks at, the rest and their links are dimmed; `null` dims nothing. */
-  readonly highlighted: ReadonlySet<string> | null;
-  /** Reports the picked node, `null` when the pick is dropped. */
-  readonly onSelect: (id: string | null) => void;
+  /** The nodes the reader looks at, the rest and their links are dimmed; without it nothing is dimmed. */
+  readonly highlighted?: ReadonlySet<string>;
+  /** Reports the picked node, `null` when the pick is dropped. Without it no node can be picked. */
+  readonly onSelect?: (id: string | null) => void;
+  /** The node of the page the graph is on, marked as the page in the graph. */
+  readonly current?: string;
 }
 
 const nodeTypes = { graph: GraphNodeView } satisfies NodeTypes;
 
-const FIT_VIEW_OPTIONS = { padding: 24 } as const;
+// The zoom button fits the graph as it is first shown.
+const FIT_VIEW_OPTIONS = { padding: FIT_PADDING, minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM } as const;
+
+/** The canvas is at most this share of the height of the window, so the page around it stays in sight. */
+const MAX_HEIGHT_SHARE = 0.7;
 
 /**
  * A graph laid out in layers from left to right. ELK needs the sizes of the nodes, so React Flow first measures them
- * unseen, and the graph shows once the layout is ready. The nodes and their links are taken once: a graph of other
- * nodes is another graph, with a key of its own.
+ * unseen, and the graph shows once the layout is ready, on a canvas as high as the graph needs. The layout belongs to
+ * its nodes and links, so other ones start the graph afresh.
  */
 export function LayeredGraph(props: LayeredGraphProps) {
+  const { nodes, links, current } = props;
   return (
     <ReactFlowProvider>
-      <LayeredFlow {...props} />
+      <LayeredFlow key={JSON.stringify([nodes, links, current])} {...props} />
     </ReactFlowProvider>
   );
 }
@@ -52,13 +60,17 @@ export function LayeredGraph(props: LayeredGraphProps) {
  * React Flow keeps the nodes in state with their measured sizes and the selection. The dimming is added on render:
  * a copy of a node keeps its sizes.
  */
-function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGraphProps) {
-  const [flowNodes, setFlowNodes, applyNodeChanges] = useNodesState(nodes.map(toFlowNode));
-  const [laidOut, setLaidOut] = useState(false);
+function LayeredFlow({ label, nodes, links, highlighted, onSelect, current }: LayeredGraphProps) {
+  const [flowNodes, setFlowNodes, applyNodeChanges] = useNodesState(
+    nodes.map((node) => toFlowNode(node, node.id === current)),
+  );
+  // The height of the canvas, known once the graph is laid out.
+  const [height, setHeight] = useState<number | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const initialized = useNodesInitialized();
-  const { getNodes, fitView } = useReactFlow<GraphFlowNode>();
-  const { optionsStore } = useReactFlowStoreApi<GraphFlowNode>();
+  const { getNodes, setViewport } = useReactFlow<GraphFlowNode>();
+  const { optionsStore, viewportStore } = useReactFlowStoreApi<GraphFlowNode>();
+  const laidOut = height !== null;
 
   const startLayout = useEffectEvent(() =>
     layOut(
@@ -66,10 +78,13 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
       links,
     ),
   );
-  const showLayout = useEffectEvent((positions: ReadonlyMap<string, Position>) => {
-    setFlowNodes((current) => current.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position })));
-    setLaidOut(true);
-    void fitView(FIT_VIEW_OPTIONS);
+  // React Flow's own fit would read the height of the canvas before the canvas takes the height of the graph, so the
+  // graph computes the viewport itself: the width of the canvas does not change with its height.
+  const showLayout = useEffectEvent(({ positions, size }: Layout) => {
+    setFlowNodes((shown) => shown.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position })));
+    const fit = fitGraph(size, viewportStore.getState().width, window.innerHeight * MAX_HEIGHT_SHARE);
+    setHeight(fit.height);
+    void setViewport(fit.viewport);
   });
 
   useEffect(() => {
@@ -78,8 +93,8 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
     }
     let ignore = false;
     startLayout().then(
-      (positions) => {
-        if (!ignore) showLayout(positions);
+      (layout) => {
+        if (!ignore) showLayout(layout);
       },
       (reason: unknown) => {
         if (!ignore) setError(new Error("ELK failed to lay out the graph", { cause: reason }));
@@ -100,9 +115,9 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
     const selections = changes.getByType("select");
     const picked = selections.find((change) => change.selected);
     if (picked !== undefined) {
-      onSelect(picked.id);
+      onSelect?.(picked.id);
     } else if (selections.length > 0) {
-      onSelect(null);
+      onSelect?.(null);
     }
   };
 
@@ -114,9 +129,16 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
     }
   };
 
-  const isDimmed = (id: string) => highlighted !== null && !highlighted.has(id);
+  const isDimmed = (id: string) => highlighted !== undefined && !highlighted.has(id);
+  // The height comes from the layout, a computed value the classes cannot hold. Until then the unseen canvas only
+  // measures the nodes and keeps the lowest height of a graph.
   return (
-    <section aria-label={label} aria-busy={!laidOut} className="h-[70vh] min-h-96 rounded-lg border">
+    <section
+      aria-label={label}
+      aria-busy={!laidOut}
+      className="h-32 rounded-lg border"
+      style={laidOut ? { height } : undefined}
+    >
       <div inert={!laidOut} className={cn("size-full", !laidOut && "invisible")}>
         <ReactFlow
           nodes={flowNodes.map((node) => ({ ...node, data: { ...node.data, dimmed: isDimmed(node.id) } }))}
@@ -124,11 +146,13 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
           nodeTypes={nodeTypes}
           onNodesChange={handleNodesChange}
           onNodeClick={handleNodeClick}
+          elementsSelectable={onSelect !== undefined}
           nodesDraggable={false}
           nodesConnectable={false}
           deleteKeyCode={null}
+          minZoom={MIN_ZOOM}
         >
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
           <Background />
         </ReactFlow>
       </div>
@@ -136,11 +160,11 @@ function LayeredFlow({ label, nodes, links, highlighted, onSelect }: LayeredGrap
   );
 }
 
-function toFlowNode(node: GraphNode): GraphFlowNode {
+function toFlowNode(node: GraphNode, current: boolean): GraphFlowNode {
   return {
     id: node.id,
     type: "graph",
-    data: { node, dimmed: false },
+    data: { node, dimmed: false, current },
     position: { x: 0, y: 0 },
     selectable: node.selectable,
     draggable: false,

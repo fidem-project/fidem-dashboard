@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Fact } from "@/components/fact";
 import { HeadedSection } from "@/components/headed-section";
 import { DeclarationPage, TypeFacts } from "@/features/declaration/components/declaration-page";
@@ -5,7 +7,16 @@ import { JsonSchema } from "@/features/declaration/components/json-schema";
 import { MessageHandler } from "@/features/declaration/components/message-handler";
 import type { Command, Manifest, Query } from "@/protocol.gen";
 
-export function CommandPage({ command, manifest }: { command: Command; manifest: Manifest }) {
+/** The sections from other features, such as the execution graph, come from the screen and follow the own ones. */
+export function CommandPage({
+  command,
+  manifest,
+  children,
+}: {
+  command: Command;
+  manifest: Manifest;
+  children: ReactNode;
+}) {
   return (
     <DeclarationPage
       kind="command"
@@ -19,6 +30,7 @@ export function CommandPage({ command, manifest }: { command: Command; manifest:
       }
     >
       <RequestSections request={command} manifest={manifest} />
+      {children}
     </DeclarationPage>
   );
 }

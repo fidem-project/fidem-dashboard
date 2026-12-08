@@ -1,16 +1,9 @@
 import { useState } from "react";
 
-import type { GraphNode } from "@/components/graph/graph";
 import { LayeredGraph } from "@/components/graph/layered-graph";
-import { declarationPath } from "@/config/paths";
-import { type ManifestLinks, useManifestLinks } from "@/entities/manifest/hooks/manifest-links";
-import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
-import { handlerLabel } from "@/entities/manifest/utils/handler-label";
-import {
-  buildExecutionGraph,
-  type ExecutionNode,
-  reachableFrom,
-} from "@/features/execution-graph/utils/execution-graph";
+import { useManifestLinks } from "@/entities/manifest/hooks/manifest-links";
+import { buildExecutionGraph, reachableFrom } from "@/features/execution-graph/utils/execution-graph";
+import { toGraphNode } from "@/features/execution-graph/utils/graph-node";
 import type { Manifest } from "@/protocol.gen";
 
 /**
@@ -34,44 +27,9 @@ export function ExecutionGraph({ manifest }: { manifest: Manifest }) {
         label="Execution graph"
         nodes={graph.nodes.map((node) => toGraphNode(node, links))}
         links={graph.links}
-        highlighted={selectedId === null ? null : reachableFrom(graph, selectedId)}
+        highlighted={selectedId === null ? undefined : reachableFrom(graph, selectedId)}
         onSelect={setSelectedId}
       />
     </div>
   );
-}
-
-function toGraphNode(node: ExecutionNode, { role, search }: ManifestLinks): GraphNode {
-  switch (node.kind) {
-    case "command":
-      return {
-        id: node.id,
-        kind: "command",
-        tone: "blue",
-        label: node.name,
-        link: { pathname: declarationPath(role, "command", node.name), search },
-        marks: node.staged ? ["staged"] : [],
-        selectable: true,
-      };
-    case "event":
-      return {
-        id: node.id,
-        kind: "event",
-        tone: "amber",
-        label: node.name,
-        link: { pathname: declarationPath(role, "event", node.name), search },
-        marks: [],
-        selectable: false,
-      };
-    case "handler":
-      return {
-        id: node.id,
-        kind: "event handler",
-        tone: "violet",
-        label: handlerLabel(node.event, node.name),
-        link: { pathname: declarationPath(role, "event", node.event), search, hash: handlerAnchorId(node.name) },
-        marks: node.staged ? ["staged"] : [],
-        selectable: false,
-      };
-  }
 }

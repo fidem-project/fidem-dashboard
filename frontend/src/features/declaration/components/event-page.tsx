@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { HeadedSection } from "@/components/headed-section";
 import { Badge } from "@/components/ui/badge";
 import { DeclarationLink } from "@/entities/manifest/components/declaration-link";
@@ -8,7 +10,8 @@ import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
 import { findPublishers } from "@/features/declaration/utils/publishers";
 import type { Event, EventHandler, Manifest } from "@/protocol.gen";
 
-export function EventPage({ event, manifest }: { event: Event; manifest: Manifest }) {
+/** The sections from other features, such as the execution graph, come from the screen and follow the own ones. */
+export function EventPage({ event, manifest, children }: { event: Event; manifest: Manifest; children: ReactNode }) {
   const publishers = findPublishers(manifest, event.name);
   return (
     <DeclarationPage
@@ -46,6 +49,7 @@ export function EventPage({ event, manifest }: { event: Event; manifest: Manifes
           ))}
         </HeadedSection>
       )}
+      {children}
     </DeclarationPage>
   );
 }

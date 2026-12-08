@@ -1,11 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
+import { loadLocalExecutionGraph } from "@/app/routes/lazy-graphs";
 import { manifestSearch } from "@/config/paths";
 import { buildManifest, buildQuery } from "@/testing/build-manifest";
 import { WEB_PATH } from "@/testing/build-registry";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
-import { mockReactFlow } from "@/testing/mock-react-flow";
+import { findLaidOutGraph, graphNode } from "@/testing/graph";
 import { openRolePage } from "@/testing/render-app";
 
 const HASH = "4b7e19c2d0a35f86e1c7";
@@ -14,18 +15,10 @@ const MANIFEST_QUERY = manifestSearch(HASH);
 // The nodes are clicked with fireEvent: user-event leaves the window out of a mouse event, and the pan of React Flow
 // reads it on `mousedown`. React Flow picks a node and follows a link on `click`.
 
-beforeAll(() => {
-  mockReactFlow();
-});
-
 /** Opens the page by a direct link with the manifest picked in the address and waits for the laid out graph. */
 async function openGraph() {
   const app = await openRolePage("/graph", HASH, SHOP_MANIFEST);
-  const graph = await screen.findByRole("region", { name: "Execution graph" });
-  await waitFor(() => {
-    expect(graph).toHaveAttribute("aria-busy", "false");
-  });
-  return { ...app, graph };
+  return { ...app, graph: await findLaidOutGraph("Execution graph") };
 }
 
 /** The link that names the node, its label is unique in the graph. */
@@ -35,15 +28,6 @@ function nodeLink(graph: HTMLElement, label: string): HTMLElement {
 
 function isDimmed(graph: HTMLElement, label: string): boolean {
   return nodeLink(graph, label).closest("[data-dimmed]")?.getAttribute("data-dimmed") === "true";
-}
-
-/** The node around its link: a click on it, outside the link, picks the node. */
-function nodeOf(graph: HTMLElement, label: string): HTMLElement {
-  const node = nodeLink(graph, label).closest<HTMLElement>(".react-flow__node");
-  if (node === null) {
-    throw new Error(`The link ${label} is not in a node`);
-  }
-  return node;
 }
 
 /** The empty field under the nodes, it has no role of its own. */
@@ -70,15 +54,15 @@ describe("Execution graph", () => {
   it("marks the staged commands and handlers", async () => {
     const { graph } = await openGraph();
 
-    expect(within(nodeOf(graph, "pay_order")).getByText("staged")).toBeInTheDocument();
-    expect(within(nodeOf(graph, "order_placed.confirm_order")).getByText("staged")).toBeInTheDocument();
-    expect(within(nodeOf(graph, "place_order")).queryByText("staged")).not.toBeInTheDocument();
+    expect(within(graphNode(graph, "pay_order")).getByText("staged")).toBeInTheDocument();
+    expect(within(graphNode(graph, "order_placed.confirm_order")).getByText("staged")).toBeInTheDocument();
+    expect(within(graphNode(graph, "place_order")).queryByText("staged")).not.toBeInTheDocument();
   });
 
   it("dims what the picked command does not lead to, and a second click unpicks it", async () => {
     const { graph } = await openGraph();
 
-    fireEvent.click(nodeOf(graph, "cancel_order"));
+    fireEvent.click(graphNode(graph, "cancel_order"));
 
     expect(isDimmed(graph, "cancel_order")).toBe(false);
     expect(isDimmed(graph, "order_cancelled")).toBe(false);
@@ -86,7 +70,7 @@ describe("Execution graph", () => {
     expect(isDimmed(graph, "place_order")).toBe(true);
     expect(isDimmed(graph, "order_placed")).toBe(true);
 
-    fireEvent.click(nodeOf(graph, "cancel_order"));
+    fireEvent.click(graphNode(graph, "cancel_order"));
 
     expect(isDimmed(graph, "place_order")).toBe(false);
   });
@@ -94,12 +78,12 @@ describe("Execution graph", () => {
   it("keeps a picked command when an event is clicked and moves the pick to another command", async () => {
     const { graph } = await openGraph();
 
-    fireEvent.click(nodeOf(graph, "cancel_order"));
-    fireEvent.click(nodeOf(graph, "order_paid"));
+    fireEvent.click(graphNode(graph, "cancel_order"));
+    fireEvent.click(graphNode(graph, "order_paid"));
 
     expect(isDimmed(graph, "order_paid")).toBe(true);
 
-    fireEvent.click(nodeOf(graph, "pay_order"));
+    fireEvent.click(graphNode(graph, "pay_order"));
 
     expect(isDimmed(graph, "order_paid")).toBe(false);
     expect(isDimmed(graph, "order_shipped.notify_shipment")).toBe(false);
@@ -109,7 +93,7 @@ describe("Execution graph", () => {
   it("picks a command with Enter and drops the pick with Escape", async () => {
     const { user, graph } = await openGraph();
 
-    nodeOf(graph, "pay_order").focus();
+    graphNode(graph, "pay_order").focus();
     await user.keyboard("{Enter}");
 
     expect(isDimmed(graph, "order_shipped")).toBe(false);
@@ -123,7 +107,7 @@ describe("Execution graph", () => {
   it("drops the pick on a click on the empty field", async () => {
     const { graph } = await openGraph();
 
-    fireEvent.click(nodeOf(graph, "pay_order"));
+    fireEvent.click(graphNode(graph, "pay_order"));
 
     expect(isDimmed(graph, "place_order")).toBe(true);
 
@@ -146,7 +130,12 @@ describe("Execution graph", () => {
   it("follows the link of a node to its page", async () => {
     const { graph } = await openGraph();
 
-    fireEvent.click(nodeLink(graph, "place_order"));
+    // The page of the command loads its graph lazily, so the navigation suspends, and React retries a suspended render
+    // only within an awaited act: the act waits for the graph.
+    await act(async () => {
+      fireEvent.click(nodeLink(graph, "place_order"));
+      await loadLocalExecutionGraph();
+    });
 
     expect(await screen.findByRole("heading", { name: /Command/ })).toHaveTextContent("place_order");
   });

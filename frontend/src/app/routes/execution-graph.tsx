@@ -1,18 +1,13 @@
-import { lazy, Suspense } from "react";
-
+import { ExecutionGraph } from "@/app/routes/lazy-graphs";
 import { useRoleOutlet } from "@/app/routes/role-outlet";
-
-// React Flow and ELK are the largest part of the app, and only the graphs need them.
-const ExecutionGraph = lazy(async () => {
-  const { ExecutionGraph } = await import("@/features/execution-graph/components/execution-graph");
-  return { default: ExecutionGraph };
-});
+import { GraphSuspense } from "@/components/graph/graph-suspense";
 
 export function ExecutionGraphRoute() {
   const { manifest, hash } = useRoleOutlet();
+  // The pick belongs to one manifest, so another one starts the graph afresh.
   return (
-    <Suspense fallback={<p className="text-muted-foreground">Loading the graph…</p>}>
+    <GraphSuspense>
       <ExecutionGraph key={hash} manifest={manifest} />
-    </Suspense>
+    </GraphSuspense>
   );
 }

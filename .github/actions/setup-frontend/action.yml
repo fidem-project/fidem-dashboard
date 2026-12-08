@@ -1,0 +1,22 @@
+name: Set up the frontend
+description: Installs pnpm, Node and the dependencies of frontend/.
+
+runs:
+  using: composite
+  steps:
+    # The version of pnpm comes from packageManager in frontend/package.json.
+    - name: Install pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        package_json_file: frontend/package.json
+
+    - name: Install Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: frontend/.nvmrc
+        cache: pnpm
+        cache-dependency-path: frontend/pnpm-lock.yaml
+
+    - name: Install the frontend
+      shell: bash
+      run: pnpm --dir frontend install --frozen-lockfile

@@ -1,0 +1,43 @@
+default_stages = ["pre-commit"]
+
+# The tools run through uv, so their versions come from uv.lock and are not repeated here.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "uv-lock"
+name = "uv lock --check"
+entry = "uv lock --check"
+language = "system"
+files = '^(pyproject\.toml|uv\.lock)$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "ruff-check"
+name = "ruff check"
+entry = "uv run ruff check --fix --force-exclude"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "ruff format"
+entry = "uv run ruff format --force-exclude"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "basedpyright"
+name = "basedpyright"
+entry = "uv run basedpyright"
+language = "system"
+types_or = ["python", "pyi"]
+pass_filenames = false
+
+[[repos.hooks]]
+id = "deptry"
+name = "deptry"
+entry = "uv run deptry src"
+language = "system"
+files = '\.pyi?$|^(pyproject\.toml|uv\.lock)$'
+pass_filenames = false

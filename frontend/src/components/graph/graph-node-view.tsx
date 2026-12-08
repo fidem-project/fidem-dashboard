@@ -6,8 +6,14 @@ import { Link } from "react-router";
 import type { GraphNode, NodeTone } from "@/components/graph/graph";
 import { Badge } from "@/components/ui/badge";
 
-/** The node of React Flow: the node of the graph and whether it is out of the part the reader looks at. */
-export type GraphFlowNode = Node<{ readonly node: GraphNode; readonly dimmed: boolean }, "graph">;
+/**
+ * The node of React Flow: the node of the graph, whether it is out of the part the reader looks at and whether it is
+ * the node of the page the graph is on.
+ */
+export type GraphFlowNode = Node<
+  { readonly node: GraphNode; readonly dimmed: boolean; readonly current: boolean },
+  "graph"
+>;
 
 const TONES = {
   blue: "border-l-blue-500",
@@ -17,16 +23,17 @@ const TONES = {
 
 /**
  * A node of a layered graph: its kind above the label, which leads to its page. The data attribute tells a dimmed node
- * apart for the tests, as the reader tells it by its faded color.
+ * apart for the tests, as the reader tells it by its faded color. The node of the page is ringed as a picked one, and
+ * its link tells screen readers it is the current page.
  */
-export function GraphNodeView({ data: { node, dimmed }, selected }: NodeProps<GraphFlowNode>) {
+export function GraphNodeView({ data: { node, dimmed, current }, selected }: NodeProps<GraphFlowNode>) {
   return (
     <div
       data-dimmed={dimmed}
       className={cn(
         "bg-card text-card-foreground rounded-md border border-l-4 px-3 py-2 shadow-xs transition-opacity",
         TONES[node.tone],
-        selected && "ring-ring ring-2",
+        (selected || current) && "ring-ring ring-2",
         dimmed && "opacity-30",
       )}
     >
@@ -34,7 +41,12 @@ export function GraphNodeView({ data: { node, dimmed }, selected }: NodeProps<Gr
       <Handle type="target" position={Position.Left} isConnectable={false} className="invisible" />
       <p className="text-muted-foreground text-xs">{node.kind}</p>
       <p className="flex items-center gap-2 whitespace-nowrap">
-        <Link to={node.link} onClick={keepSelection} className="font-mono text-sm underline-offset-4 hover:underline">
+        <Link
+          to={node.link}
+          onClick={keepSelection}
+          aria-current={current ? "page" : undefined}
+          className="font-mono text-sm underline-offset-4 hover:underline"
+        >
           {node.label}
         </Link>
         {node.marks.map((mark) => (

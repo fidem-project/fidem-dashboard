@@ -1,8 +1,8 @@
 /**
  * What React Flow needs from a browser and jsdom lacks, after the documentation of React Flow: it measures the nodes
  * through `ResizeObserver` and the offset sizes, and reads the zoom from `DOMMatrixReadOnly`. Every node measures 1 by 1,
- * so the graph lays out, and the tests do not check the positions. The tests of the graphs call it: the fake sizes
- * would leak into the other tests.
+ * so the graph lays out, and the tests do not check the positions. The setup of the tests calls it for all of them:
+ * jsdom lays nothing out, so no other test reads the sizes.
  */
 export function mockReactFlow(): void {
   globalThis.ResizeObserver = ImmediateResizeObserver;

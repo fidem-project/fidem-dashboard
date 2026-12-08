@@ -1,16 +1,19 @@
-import { createBrowserRouter } from "react-router";
+import type { RouteObject } from "react-router";
 
 import { Layout } from "@/app/layout";
+import { Applications } from "@/app/routes/applications";
 import { NotFound } from "@/app/routes/not-found";
 import { RouteStub } from "@/app/routes/route-stub";
+import { ROLE_PATH } from "@/config/paths";
 
-export const router = createBrowserRouter([
+/** The routes of the app: the browser router of `main.tsx` and the memory router of the tests share them. */
+export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [
-      { index: true, element: <RouteStub title="Applications" /> },
+      { index: true, element: <Applications /> },
       {
-        path: "apps/:app/:version/:role",
+        path: ROLE_PATH,
         children: [
           { index: true, element: <RouteStub title="Role catalog" /> },
           { path: "commands/:name", element: <RouteStub title="Command" /> },
@@ -24,4 +27,4 @@ export const router = createBrowserRouter([
       { path: "*", element: <NotFound /> },
     ],
   },
-]);
+];

@@ -22,7 +22,7 @@ export default defineConfig({
     },
   },
   test: {
-    // The first tests come with the graphs, until then the configured runner checks nothing.
-    passWithNoTests: true,
+    environment: "jsdom",
+    setupFiles: ["./src/testing/setup.ts"],
   },
 });

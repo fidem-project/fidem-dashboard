@@ -1,0 +1,10 @@
+# The image needs only these files, everything else stays out of the build context.
+*
+!backend/.python-version
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/src/
+!frontend/
+frontend/dist/
+frontend/node_modules/
+**/__pycache__/

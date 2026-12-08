@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Publish runs the whole check before it publishes the image.
+  workflow_call:
 
 permissions:
   contents: read
@@ -89,3 +91,42 @@ jobs:
 
       - name: Build
         run: pnpm --dir frontend run build
+
+  # Starts the image for one platform: some errors show up only in a running container. Publish builds both.
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: fidem-dashboard:ci
+          cache-from: type=gha
+          # Pull requests and releases read the cache of main, a cache saved under their ref nobody else reads.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
+
+      - name: Check the running image
+        run: |
+          docker run --detach --name dashboard --env FIDEM_DASHBOARD_TOKEN=ci --publish 8000:8000 fidem-dashboard:ci
+          trap 'docker logs dashboard' EXIT
+          timeout 30 sh -c \
+            'until [ "$(docker inspect --format "{{.State.Health.Status}}" dashboard)" = healthy ]; do sleep 1; done' \
+            || { echo "::error::The container is not healthy after 30 s"; exit 1; }
+
+          # A route of the frontend gets the same index.html, and the asset it names is served.
+          index="$(curl --fail --silent --show-error http://localhost:8000/)"
+          grep --quiet '<div id="root">' <<< "$index"
+          [ "$(curl --fail --silent --show-error http://localhost:8000/apps/wallets)" = "$index" ]
+          asset="$(grep --only-matching --extended-regexp '/assets/[^"]+\.js' <<< "$index" | head -1)"
+          curl --fail --silent --show-error --output /dev/null "http://localhost:8000$asset"

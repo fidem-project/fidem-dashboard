@@ -1,6 +1,7 @@
 from asyncio import Event, create_task, timeout
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Collection, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from pathlib import Path
 from socket import socket
 
 import pytest
@@ -9,6 +10,7 @@ from fidem.ext.dashboard import agent
 from fidem.ext.dashboard.agent import DashboardAgent
 from fidem.ext.dashboard.protocol import SUBPROTOCOL
 from fidem.ext.msgspec import MsgspecSerializer
+from httpx import AsyncClient
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.typing import Origin, Subprotocol
 
@@ -36,13 +38,19 @@ def agent_timeouts() -> AgentTimeouts:
 
 
 @pytest.fixture
-async def server_url(registry: Registry, agent_timeouts: AgentTimeouts) -> AsyncIterator[str]:
+def static_dir() -> Path | None:
+    """The tests of the agent and the frontend channel need no frontend, the tests of the static files set one."""
+    return None
+
+
+@pytest.fixture
+async def server_url(registry: Registry, agent_timeouts: AgentTimeouts, static_dir: Path | None) -> AsyncIterator[str]:
     """The base URL of the server on a random port.
 
     The socket listens before uvicorn starts, so the kernel queues early connections and the tests do not wait for
     the start.
     """
-    app = create_app(token=TOKEN, registry=registry, agent_timeouts=agent_timeouts)
+    app = create_app(token=TOKEN, registry=registry, agent_timeouts=agent_timeouts, static_dir=static_dir)
     server = create_server(app, host="127.0.0.1", port=0)
     with socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -52,6 +60,12 @@ async def server_url(registry: Registry, agent_timeouts: AgentTimeouts) -> Async
         yield f"http://{host}:{port}"
         server.should_exit = True
         await serving
+
+
+@pytest.fixture
+async def client(server_url: str) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(base_url=server_url) as client:
+        yield client
 
 
 @pytest.fixture

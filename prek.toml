@@ -48,3 +48,25 @@ entry = "make types"
 language = "system"
 files = '^backend/(src/fidem_dashboard/protocol\.py|scripts/protocol_schema\.py|uv\.lock)$'
 pass_filenames = false
+
+# The Dockerfile names the versions of Node and Python that frontend/.nvmrc and backend/.python-version hold.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "image-versions"
+name = "versions of the Docker image"
+entry = "make check-image-versions"
+language = "system"
+files = '^(Dockerfile|frontend/\.nvmrc|backend/\.python-version)$'
+pass_filenames = false
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "hadolint"
+name = "hadolint"
+entry = "uv run --project backend hadolint"
+language = "system"
+types = ["dockerfile"]

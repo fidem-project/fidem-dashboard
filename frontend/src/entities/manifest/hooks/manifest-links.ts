@@ -6,7 +6,7 @@ import type { RoleRef } from "@/config/paths";
  * Where the links between the pages of a role lead: the role for the paths, and the query, which keeps the manifest.
  * The role layout reads the location once for all the links of the page.
  */
-interface ManifestLinks {
+export interface ManifestLinks {
   readonly role: RoleRef;
   readonly search: string;
 }

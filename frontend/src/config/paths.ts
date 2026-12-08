@@ -12,6 +12,9 @@ export const DECLARATION_SEGMENTS = {
 
 export type PagedDeclaration = keyof typeof DECLARATION_SEGMENTS;
 
+/** The path segment of the execution graph of the role. */
+export const EXECUTION_GRAPH_SEGMENT = "graph";
+
 /** The query parameter that picks one of the manifests of a role. */
 export const MANIFEST_PARAM = "manifest";
 
@@ -29,6 +32,10 @@ export function rolePath(role: RoleRef): string {
 /** The page of a command, a query, an event or an effect of the role. */
 export function declarationPath(role: RoleRef, kind: PagedDeclaration, name: string): string {
   return generatePath(`${ROLE_PATH}/${DECLARATION_SEGMENTS[kind]}/:name`, { ...role, name });
+}
+
+export function executionGraphPath(role: RoleRef): string {
+  return generatePath(`${ROLE_PATH}/${EXECUTION_GRAPH_SEGMENT}`, { ...role });
 }
 
 /** The query of a role page that picks the manifest. */

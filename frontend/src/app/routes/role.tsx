@@ -11,6 +11,7 @@ import { useRegistry } from "@/entities/registry/registry-context";
 import { ManifestSwitcher } from "@/features/role-manifest/components/manifest-switcher";
 import { RoleHeading } from "@/features/role-manifest/components/role-heading";
 import { RoleStatus } from "@/features/role-manifest/components/role-status";
+import { RoleTabs } from "@/features/role-manifest/components/role-tabs";
 import { useManifestHash } from "@/features/role-manifest/hooks/use-manifest-hash";
 import { useRevealAnchor } from "@/hooks/use-reveal-anchor";
 
@@ -34,6 +35,7 @@ function RolePage({ roleRef }: { roleRef: RoleRef }) {
     <ManifestLinksContext value={{ role: roleRef, search }}>
       <div className="flex flex-col gap-6">
         <RoleHeading roleRef={roleRef} />
+        <RoleTabs />
         {snapshot === null ? (
           subscribeError === null && <p className="text-muted-foreground">Connecting…</p>
         ) : (
@@ -61,7 +63,7 @@ function ManifestPages({ hash }: { hash: string }) {
   useRevealAnchor();
   switch (result.kind) {
     case "loaded":
-      return <Outlet context={{ manifest: result.manifest } satisfies RoleOutletContext} />;
+      return <Outlet context={{ manifest: result.manifest, hash } satisfies RoleOutletContext} />;
     case "not-found":
       return <p>The server has no manifest {shortHash(hash)}: no instance runs it.</p>;
     case "failed":

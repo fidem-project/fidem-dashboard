@@ -49,6 +49,48 @@ language = "system"
 files = '^backend/(src/fidem_dashboard/protocol\.py|scripts/protocol_schema\.py|uv\.lock)$'
 pass_filenames = false
 
+# The manifest of the shop comes from the example and from fidem, so a change of either regenerates the fixture.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "manifest-fixture"
+name = "make fixtures"
+entry = "make fixtures"
+language = "system"
+files = '^(examples/.*\.py|backend/uv\.lock)$'
+pass_filenames = false
+
+# The examples run with the environment of backend and follow its settings, which prek of backend/ does not apply
+# outside of it.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ruff-check-examples"
+name = "ruff check examples"
+entry = "uv run --project backend ruff check --config backend/pyproject.toml --fix --force-exclude"
+language = "system"
+files = '^examples/'
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "ruff-format-examples"
+name = "ruff format examples"
+entry = "uv run --project backend ruff format --config backend/pyproject.toml --force-exclude"
+language = "system"
+files = '^examples/'
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "basedpyright-examples"
+name = "basedpyright examples"
+entry = "uv run --project backend basedpyright --project backend examples"
+language = "system"
+files = '^examples/'
+types_or = ["python", "pyi"]
+pass_filenames = false
+
 # The Dockerfile names the versions of Node and Python that frontend/.nvmrc and backend/.python-version hold.
 [[repos]]
 repo = "local"

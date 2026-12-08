@@ -15,19 +15,14 @@ import {
   buildManifest,
   buildQuery,
 } from "@/testing/build-manifest";
-import { registryOfWeb, runs, WEB_PATH } from "@/testing/build-registry";
-import { renderApp } from "@/testing/render-app";
+import { WEB_PATH } from "@/testing/build-registry";
+import { openRolePage } from "@/testing/render-app";
 
 const HASH = "9f2c4e1a7b3d5f6071e2";
 const MANIFEST_QUERY = manifestSearch(HASH);
 
-/** Opens the page of the role by a direct link, with the manifest picked in the address, and loads the manifest. */
-async function openPage(page: string, manifest: Manifest) {
-  const app = renderApp(`${WEB_PATH}${page}${MANIFEST_QUERY}`);
-  app.server.acceptConnection();
-  await app.server.sendRegistry(registryOfWeb(runs(HASH, 1)));
-  await app.server.sendManifest(HASH, manifest);
-  return app;
+function openPage(page: string, manifest: Manifest) {
+  return openRolePage(page, HASH, manifest);
 }
 
 /** The value of a term of the facts of the page. */

@@ -1,5 +1,6 @@
 import type { PagedDeclaration } from "@/config/paths";
-import { handlerAnchorId } from "@/features/declaration/utils/handler-anchor";
+import { handlerAnchorId } from "@/entities/manifest/utils/anchor";
+import { handlerLabel } from "@/entities/manifest/utils/handler-label";
 import type { Manifest } from "@/protocol.gen";
 
 /** A command or an event handler that may publish an event, as a link: a handler leads to its place on its event. */
@@ -23,7 +24,7 @@ export function findPublishers(manifest: Manifest, eventName: string): Publisher
     event.handlers
       .filter((handler) => handler.events.includes(eventName))
       .map((handler): Publisher => ({
-        label: `${event.name}.${handler.name}`,
+        label: handlerLabel(event.name, handler.name),
         kind: "event",
         name: event.name,
         anchor: handlerAnchorId(handler.name),

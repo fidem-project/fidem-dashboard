@@ -1,3 +1,7 @@
+/* The styles of React Flow come with the graph pages in their own layer: Tailwind's base does not break them, and
+   the utilities override them. */
+@layer theme, base, xyflow, components, utilities;
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

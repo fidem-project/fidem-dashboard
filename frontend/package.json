@@ -13,8 +13,10 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
+    "@xyflow/react": "^13.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "elkjs": "^0.12.2",
     "lucide-react": "^1.88.0",
     "radix-ui": "^1.8.3",
     "react": "^19.3.1",

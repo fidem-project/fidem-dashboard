@@ -12,7 +12,12 @@ def main() -> None:
     except SettingsError as error:
         # One line instead of a traceback: the person who started the server fixes the environment, not the code.
         raise SystemExit(str(error)) from None
-    app = create_app(token=settings.token, registry=Registry(), agent_timeouts=AgentTimeouts())
+    app = create_app(
+        token=settings.token,
+        registry=Registry(),
+        agent_timeouts=AgentTimeouts(),
+        static_dir=settings.static_dir,
+    )
     create_server(app, host=settings.host, port=settings.port).run()
 
 

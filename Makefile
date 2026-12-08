@@ -50,6 +50,18 @@ types:
 		> frontend/src/protocol.gen.ts
 	$(FRONTEND) exec prettier --write src/protocol.gen.ts
 
+.PHONY: image
+image:
+	docker build --tag fidem-dashboard:dev .
+
+# The Dockerfile repeats the versions of Node and Python, the check keeps them equal to the files the tools read.
+.PHONY: check-image-versions
+check-image-versions:
+	@grep -q "^FROM .* node:$$(< frontend/.nvmrc)-slim " Dockerfile \
+		|| { echo "Dockerfile does not build on node:$$(< frontend/.nvmrc)-slim from frontend/.nvmrc" >&2; exit 1; }
+	@grep -q "^FROM python:$$(< backend/.python-version)-slim " Dockerfile \
+		|| { echo "Dockerfile does not build on python:$$(< backend/.python-version)-slim from backend/.python-version" >&2; exit 1; }
+
 # The server listens on 8001: examples/webapp of fidem takes 8000. Vite proxies to the port from the same variable.
 .PHONY: dev
 dev:

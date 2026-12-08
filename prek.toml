@@ -1,6 +1,9 @@
 default_install_hook_types = ["pre-commit", "commit-msg"]
 default_stages = ["pre-commit"]
 
+# backend/ and frontend/ have their own prek.toml: prek runs their hooks from their directory.
+# The checks here cover the whole repository.
+
 # Built into prek, so the hooks need no download.
 [[repos]]
 repo = "builtin"
@@ -9,7 +12,8 @@ hooks = [
     { id = "check-added-large-files" },
     { id = "detect-private-key" },
     { id = "check-case-conflict" },
-    { id = "check-yaml" },
+    # pnpm-lock.yaml of pnpm 12 holds several documents.
+    { id = "check-yaml", args = ["--allow-multiple-documents"] },
     { id = "check-toml" },
     { id = "end-of-file-fixer" },
     { id = "trailing-whitespace", args = ["--markdown-linebreak-ext=md"] },
@@ -32,44 +36,15 @@ args = [
     '\A((feat|fix|chore|refactor|test|docs|ci|build|perf|style|revert)(\([\w./-]+\))?!?: \S|Merge |Revert "|(fixup|squash|amend)! )',
 ]
 
-# The tools run through uv, so their versions come from uv.lock and are not repeated here.
+# The models of the protocol come from the server and from fidem, so a change of either regenerates the types.
+# If the file changes, the check fails.
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
-id = "uv-lock"
-name = "uv lock --check"
-entry = "uv lock --check"
+id = "protocol-types"
+name = "make types"
+entry = "make types"
 language = "system"
-files = '^(pyproject\.toml|uv\.lock)$'
-pass_filenames = false
-
-[[repos.hooks]]
-id = "ruff-check"
-name = "ruff check"
-entry = "uv run ruff check --fix --force-exclude"
-language = "system"
-types_or = ["python", "pyi"]
-
-[[repos.hooks]]
-id = "ruff-format"
-name = "ruff format"
-entry = "uv run ruff format --force-exclude"
-language = "system"
-types_or = ["python", "pyi"]
-
-[[repos.hooks]]
-id = "basedpyright"
-name = "basedpyright"
-entry = "uv run basedpyright"
-language = "system"
-types_or = ["python", "pyi"]
-pass_filenames = false
-
-[[repos.hooks]]
-id = "deptry"
-name = "deptry"
-entry = "uv run deptry src"
-language = "system"
-files = '\.pyi?$|^(pyproject\.toml|uv\.lock)$'
+files = '^backend/(src/fidem_dashboard/protocol\.py|scripts/protocol_schema\.py|uv\.lock)$'
 pass_filenames = false

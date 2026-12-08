@@ -35,12 +35,15 @@ jobs:
           enable-cache: true
 
       - name: Install the project
-        run: uv sync --locked --no-default-groups --group lint
+        run: uv --directory backend sync --locked --no-default-groups --group lint
+
+      - name: Set up the frontend
+        uses: ./.github/actions/setup-frontend
 
       - name: Lint
         run: make lint
 
-  # The Python version comes from .python-version: the service runs one version.
+  # The Python version comes from backend/.python-version: the service runs one version.
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -57,7 +60,7 @@ jobs:
           enable-cache: true
 
       - name: Install the project
-        run: uv sync --locked --no-default-groups --group test
+        run: uv --directory backend sync --locked --no-default-groups --group test
 
       - name: Test
         run: make test-ci
@@ -66,3 +69,23 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+          files: backend/coverage.xml
+
+  test-frontend:
+    name: Test frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up the frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Test
+        run: pnpm --dir frontend run test
+
+      - name: Build
+        run: pnpm --dir frontend run build

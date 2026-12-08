@@ -1,0 +1,29 @@
+default_stages = ["pre-commit"]
+
+# The tools come from pnpm-lock.yaml and are not repeated here.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "prettier"
+name = "prettier"
+entry = "pnpm exec prettier --write --ignore-unknown"
+language = "system"
+
+# ESLint and tsc check the whole project: their type checks read the other files anyway,
+# and ESLint warns about an ignored file passed by name, such as protocol.gen.ts.
+[[repos.hooks]]
+id = "eslint"
+name = "eslint"
+entry = "pnpm run lint"
+language = "system"
+types_or = ["ts", "tsx", "json"]
+pass_filenames = false
+
+[[repos.hooks]]
+id = "tsc"
+name = "tsc"
+entry = "pnpm run typecheck"
+language = "system"
+types_or = ["ts", "tsx", "json"]
+pass_filenames = false

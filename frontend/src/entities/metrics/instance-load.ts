@@ -29,15 +29,27 @@ export interface OperationLoad extends OperationsLoad {
   readonly name: string;
 }
 
-export interface InstanceLoad extends OperationsLoad {
+/** The load of the whole instance: a point of the charts. */
+export interface InstanceTotals extends OperationsLoad {
   /** The outbox deliveries in flight: the event handlers in flight. */
   readonly deliveriesInFlight: number;
   readonly loopLagSeconds: number;
   /** Above 100 with several threads. */
   readonly cpuPercent: number | null;
   readonly memoryBytes: number | null;
+}
+
+/** The load of the whole instance and of each operation: the figures and the table. */
+export interface InstanceLoad extends InstanceTotals {
   /** From the most frequent one, then by name. */
   readonly operations: readonly OperationLoad[];
+}
+
+/** The load of the instance at a point of the series. */
+export interface LoadPoint {
+  /** When the server received the snapshot of the point, in seconds since the epoch. */
+  readonly time: number;
+  readonly load: InstanceTotals;
 }
 
 /** The counters an operation adds up over a period: the whole life of the agent at one point, or a difference. */
@@ -48,40 +60,79 @@ interface Counts {
   readonly durations: readonly number[];
 }
 
-/**
- * The load over the last `LOAD_PERIOD_SECONDS` of the series, `null` for an empty series.
- *
- * The period starts at the last point at least that old, otherwise at the first point. With a single point the rates,
- * the percentiles and the CPU are unknown: they need the difference of two points.
- */
+/** The `LOAD_PERIOD_SECONDS` of the series that end at a point. */
+interface Period {
+  readonly start: MetricsPoint;
+  readonly end: MetricsPoint;
+  /** `null` for a single point: the rates, the percentiles and the CPU need the difference of two. */
+  readonly seconds: number | null;
+  /** The longest delay of the event loop over the period. */
+  readonly loopLagSeconds: number;
+  readonly operations: readonly (Pick<OperationLoad, "kind" | "name"> & { readonly counts: Counts })[];
+}
+
+/** The load at the last point of the series, `null` for an empty series. */
 export function instanceLoad(series: MetricsSeries): InstanceLoad | null {
-  const end = series.at(-1);
-  if (end === undefined) {
+  if (series.length === 0) {
     return null;
   }
+  const period = periodAt(series, series.length - 1);
+  return {
+    ...totalsOf(period),
+    operations: period.operations
+      .map(({ kind, name, counts }) => ({ kind, name, ...load(counts, period) }))
+      .sort(byFrequency),
+  };
+}
+
+/**
+ * The load of the whole instance at each point of the series, from the oldest. Only the last point needs the load of
+ * each operation, so the history leaves it out.
+ */
+export function loadHistory(series: MetricsSeries): readonly LoadPoint[] {
+  return series.map((point, index) => ({
+    time: Date.parse(point.receivedAt) / 1000,
+    load: totalsOf(periodAt(series, index)),
+  }));
+}
+
+/** The period starts at the last point at least `LOAD_PERIOD_SECONDS` older than the end, otherwise at the first one. */
+function periodAt(series: MetricsSeries, endIndex: number): Period {
+  const end = series[endIndex];
+  if (end === undefined) {
+    throw new Error(`The series has no point ${endIndex.toString()}`);
+  }
+  // The points after the end are newer than it, so they never start its period.
   const startIndex = Math.max(
     0,
     series.findLastIndex((point) => point.uptime <= end.uptime - LOAD_PERIOD_SECONDS),
   );
   const start = series[startIndex] ?? end;
   const seconds = start === end ? null : end.uptime - start.uptime;
-  const operations = [...end.operations.values()].map((operation) => ({
-    kind: operation.kind,
-    name: operation.name,
-    counts: periodCounts(operation, start),
-  }));
-  const eventHandlers = operations.filter(({ kind }) => kind === "event_handler");
   // A point holds the longest delay since the previous one, so the first point of a period is not part of it.
-  const lagPoints = series.slice(seconds === null ? startIndex : startIndex + 1);
+  const lagPoints = series.slice(seconds === null ? startIndex : startIndex + 1, endIndex + 1);
   return {
-    ...load(sumCounts(operations.map(({ counts }) => counts)), seconds, end.durationBuckets),
-    deliveriesInFlight: eventHandlers.reduce((sum, { counts }) => sum + counts.inFlight, 0),
+    start,
+    end,
+    seconds,
     loopLagSeconds: Math.max(...lagPoints.map((point) => point.loopLagMax)),
+    operations: [...end.operations.values()].map((operation) => ({
+      kind: operation.kind,
+      name: operation.name,
+      counts: periodCounts(operation, start),
+    })),
+  };
+}
+
+function totalsOf(period: Period): InstanceTotals {
+  const { start, end, seconds, operations } = period;
+  const eventHandlers = operations.filter(({ kind }) => kind === "event_handler");
+  return {
+    ...load(sumCounts(operations.map(({ counts }) => counts)), period),
+    deliveriesInFlight: eventHandlers.reduce((sum, { counts }) => sum + counts.inFlight, 0),
+    loopLagSeconds: period.loopLagSeconds,
     cpuPercent: seconds === null ? null : ((end.cpuSeconds - start.cpuSeconds) / seconds) * 100,
     memoryBytes: end.memoryBytes,
-    operations: operations
-      .map(({ kind, name, counts }) => ({ kind, name, ...load(counts, seconds, end.durationBuckets) }))
-      .sort(byFrequency),
   };
 }
 
@@ -122,7 +173,8 @@ function sumCounts(counts: readonly Counts[]): Counts {
   );
 }
 
-function load(counts: Counts, seconds: number | null, buckets: readonly number[]): OperationsLoad {
+function load(counts: Counts, { seconds, end }: Period): OperationsLoad {
+  const buckets = end.durationBuckets;
   return {
     operationsPerSecond: seconds === null ? null : counts.finished / seconds,
     errorsPerSecond: seconds === null ? null : counts.failed / seconds,

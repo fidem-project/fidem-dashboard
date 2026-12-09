@@ -1,9 +1,9 @@
 import type { Percentile } from "@/entities/metrics/instance-load";
 
 /** Shown in place of a figure there is nothing to count from. */
-const NO_VALUE = "—";
+export const NO_VALUE = "—";
 
-const BYTES_IN_MIB = 2 ** 20;
+export const BYTES_IN_MIB = 2 ** 20;
 
 const countFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
 const oneDecimalFormat = new Intl.NumberFormat("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -41,6 +41,7 @@ export function formatMemory(bytes: number | null): string {
   return bytes === null ? NO_VALUE : `${oneDecimalFormat.format(bytes / BYTES_IN_MIB)} MiB`;
 }
 
-function formatDuration(seconds: number): string {
+/** A duration of an operation: "8 ms", "1.024 s". */
+export function formatDuration(seconds: number): string {
   return seconds < 1 ? `${countFormat.format(seconds * 1000)} ms` : `${secondsFormat.format(seconds)} s`;
 }

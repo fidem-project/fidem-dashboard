@@ -131,11 +131,11 @@ wheels = [
 
 [[package]]
 name = "fidem"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/11/c9/20250ca535afa1816d724f01cfa0d517b57742100e9d2cb85a9e876c2192/fidem-0.2.0.tar.gz", hash = "sha256:81138666fdb377e17b77556ddcd934e46c62acf40421c0b665408fb018df4bad", size = 122241, upload-time = "2026-12-05T02:36:41.862Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1e/ba/04992aea4dbd14f53dfe541e79e989fa7a3a715d91bdc3c3fb4332165127/fidem-0.3.0.tar.gz", hash = "sha256:a7032ebb534c26f7c08eab953053f96a7efd498e87800fde7c2c42d617865716", size = 128326, upload-time = "2026-12-09T01:44:15.855Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e3/93/af7e0515a2d510035713b5d46324fcb8aa0a46120905e3c456cac28d4213/fidem-0.2.0-py3-none-any.whl", hash = "sha256:a5f0eadc6706a617cf7f29eeaf39e060a118f8fb27ecf73c7b7fc9872b314079", size = 111224, upload-time = "2026-12-05T02:36:40.779Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/46/a38ed747a8cd9162bb64b502927f35b2360597e3a40bf5224f8354cf2c35/fidem-0.3.0-py3-none-any.whl", hash = "sha256:1b82049af39ec8d759711444723ed5b2bc8793c1914cc149cc1becfae2053a60", size = 117089, upload-time = "2026-12-09T01:44:14.809Z" },
 ]
 
 [package.optional-dependencies]
@@ -191,7 +191,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fidem", specifier = ">=0.2,<0.3" },
+    { name = "fidem", specifier = ">=0.3,<0.4" },
     { name = "msgspec", specifier = ">=0.23.0" },
     { name = "starlette", specifier = ">=1.10.0" },
     { name = "uvicorn", specifier = ">=0.55.0" },
@@ -203,7 +203,7 @@ dev = [{ name = "watchfiles", specifier = ">=1.3.0" }]
 lint = [
     { name = "basedpyright", specifier = ">=1.40.2" },
     { name = "deptry", specifier = ">=0.25.1" },
-    { name = "fidem", extras = ["dashboard", "msgspec"], specifier = ">=0.2,<0.3" },
+    { name = "fidem", extras = ["dashboard", "msgspec"], specifier = ">=0.3,<0.4" },
     { name = "hadolint-py", specifier = ">=2.16.1.0" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "prek", specifier = ">=0.6.0" },
@@ -216,7 +216,7 @@ lint = [
     { name = "ruff", specifier = ">=0.17.6" },
 ]
 test = [
-    { name = "fidem", extras = ["dashboard", "msgspec"], specifier = ">=0.2,<0.3" },
+    { name = "fidem", extras = ["dashboard", "msgspec"], specifier = ">=0.3,<0.4" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },

@@ -1,5 +1,5 @@
 from asyncio import Event, create_task, timeout
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Collection, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Collection, Iterator, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from socket import socket
@@ -24,6 +24,7 @@ type RunAgent = Callable[..., AbstractAsyncContextManager[Fidem]]
 type ConnectClient = Callable[..., AbstractAsyncContextManager[ClientConnection]]
 type ConnectFrontend = Callable[..., AbstractAsyncContextManager[ClientConnection]]
 type WaitForRegistry = Callable[[protocol.Registry], Awaitable[None]]
+type WaitForMetrics = Callable[[str, int], Awaitable[Sequence[protocol.InstanceMetrics]]]
 
 
 @pytest.fixture
@@ -159,3 +160,32 @@ def wait_for_registry(registry: Registry) -> Iterator[WaitForRegistry]:
     registry.subscribe(listener)
     yield wait
     registry.unsubscribe(listener)
+
+
+@pytest.fixture
+def fast_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real agents send their metrics every 0.05 s, so a test does not wait a second for each snapshot."""
+    monkeypatch.setattr(agent, "_METRICS_PERIOD", 0.05)
+
+
+@pytest.fixture
+def wait_for_metrics(registry: Registry) -> WaitForMetrics:
+    """Waits until the window of the instance holds at least this many snapshots and returns it."""
+
+    async def wait(instance_id: str, count: int) -> Sequence[protocol.InstanceMetrics]:
+        added = Event()
+
+        def listener(_snapshot: protocol.InstanceMetrics) -> None:
+            added.set()
+
+        registry.subscribe_metrics(instance_id, listener)
+        try:
+            async with timeout(5):
+                while len(window := registry.metrics_window(instance_id) or ()) < count:
+                    added.clear()
+                    await added.wait()
+        finally:
+            registry.unsubscribe_metrics(instance_id, listener)
+        return window
+
+    return wait

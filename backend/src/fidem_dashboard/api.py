@@ -1,4 +1,4 @@
-"""The endpoint of the frontend: snapshots of the registry and manifests.
+"""The endpoint of the frontend: snapshots of the registry, manifests and metrics of instances.
 
 The protocol is declared in `fidem_dashboard.protocol`. The reverse proxy authorizes the user by a cookie, and the
 server only checks that the page of the dashboard opened the connection: otherwise another site could open it on
@@ -25,6 +25,7 @@ from fidem_dashboard.jsonrpc import (
     send,
     serve_connection,
 )
+from fidem_dashboard.metrics import merge
 from fidem_dashboard.registry import Registry
 
 __all__ = [
@@ -32,6 +33,9 @@ __all__ = [
 ]
 
 _logger = getLogger(__name__)
+
+type _Params = protocol.Registry | protocol.InstanceMetrics
+"""The params of a notification of a topic."""
 
 
 class ApiEndpoint:
@@ -72,21 +76,23 @@ def _opened_by_dashboard(websocket: WebSocket) -> bool:
 
 
 class _FrontendConnection:
-    """Answers the requests of the frontend and sends it snapshots of the registry it has subscribed to.
+    """Answers the requests of the frontend and sends it the notifications of the topics it has subscribed to.
 
-    The loop of requests and the task of snapshots send through one lock, so their messages do not interleave.
+    The loop of requests and the task of notifications send through one lock, so their messages do not interleave.
     """
 
     def __init__(self, websocket: WebSocket, registry: Registry) -> None:
         self._websocket: WebSocket = websocket
         self._registry: Registry = registry
         self._sending: Lock = Lock()
-        self._snapshot: protocol.Registry | None = None
-        """The snapshot to send next: a newer one replaces it, so a slow frontend skips snapshots in between."""
-        self._snapshot_changed: Event = Event()
+        self._topics: set[protocol.Topic] = set()
+        self._pending: dict[protocol.Topic, _Params] = {}
+        """The notification of each topic to send next. A slow frontend gets one per topic: a new snapshot of the
+        registry replaces the waiting one, and a new snapshot of metrics merges into it, because it is partial."""
+        self._pending_changed: Event = Event()
 
     async def serve(self) -> None:
-        sender = create_task(self._send_snapshots(), name="send snapshots to the frontend")
+        sender = create_task(self._send_notifications(), name="send notifications to the frontend")
         try:
             while True:
                 await self._answer(await receive(self._websocket))
@@ -98,7 +104,8 @@ class _FrontendConnection:
             )
         finally:
             # Before the connection closes on a protocol error: nothing is sent to a closed connection.
-            self._registry.unsubscribe(self._keep_snapshot)
+            for topic in self._topics:
+                self._unlisten(topic)
             sender.cancel()
             await wait([sender])
 
@@ -121,21 +128,30 @@ class _FrontendConnection:
                 await self._unsubscribe(request_id, params)
             case protocol.GET_MANIFEST:
                 await self._get_manifest(request_id, params)
+            case protocol.GET_METRICS:
+                await self._get_metrics(request_id, params)
             case _:
                 await self._send(method_not_found(request_id))
 
     async def _subscribe(self, request_id: RequestId, params: object) -> None:
-        # Checks the topic: the registry is the only one so far.
-        convert(params, protocol.SubscribeParams)
+        topic = convert(params, protocol.SubscribeParams)["topic"]
         await self._reply(request_id, None)
-        # The snapshot is taken after the result, so it does not miss a change made while the result was sent.
-        self._registry.subscribe(self._keep_snapshot)
-        self._keep_snapshot(self._registry.snapshot())
+        # The current state is taken after the result, so it does not miss a change made while the result was sent.
+        self._topics.add(topic)
+        match topic:
+            case protocol.RegistryTopic():
+                self._registry.subscribe(self._keep_registry)
+                self._keep_registry(self._registry.snapshot())
+            case protocol.MetricsTopic(instance=instance_id):
+                self._registry.subscribe_metrics(instance_id, self._keep_metrics)
+                if (current := self._registry.current_metrics(instance_id)) is not None:
+                    self._keep_metrics(current)
 
     async def _unsubscribe(self, request_id: RequestId, params: object) -> None:
-        convert(params, protocol.SubscribeParams)
-        self._registry.unsubscribe(self._keep_snapshot)
-        self._snapshot = None
+        topic = convert(params, protocol.SubscribeParams)["topic"]
+        self._topics.discard(topic)
+        self._unlisten(topic)
+        self._pending.pop(topic, None)
         await self._reply(request_id, None)
 
     async def _get_manifest(self, request_id: RequestId, params: object) -> None:
@@ -146,22 +162,48 @@ class _FrontendConnection:
         else:
             await self._reply(request_id, manifest)
 
-    def _keep_snapshot(self, snapshot: protocol.Registry) -> None:
-        self._snapshot = snapshot
-        self._snapshot_changed.set()
+    async def _get_metrics(self, request_id: RequestId, params: object) -> None:
+        instance_id = convert(params, protocol.GetMetricsParams)["instance"]
+        window = self._registry.metrics_window(instance_id)
+        if window is None:
+            await self._send(error_response(request_id, protocol.INSTANCE_NOT_FOUND, "Instance not found"))
+        else:
+            await self._reply(request_id, window)
 
-    async def _send_snapshots(self) -> None:
+    def _unlisten(self, topic: protocol.Topic) -> None:
+        match topic:
+            case protocol.RegistryTopic():
+                self._registry.unsubscribe(self._keep_registry)
+            case protocol.MetricsTopic(instance=instance_id):
+                self._registry.unsubscribe_metrics(instance_id, self._keep_metrics)
+
+    def _keep_registry(self, snapshot: protocol.Registry) -> None:
+        self._keep(protocol.RegistryTopic(), snapshot)
+
+    def _keep_metrics(self, snapshot: protocol.InstanceMetrics) -> None:
+        topic = protocol.MetricsTopic(instance=snapshot["instance"])
+        waiting = self._pending.get(topic)
+        # The topic of metrics waits only with a snapshot of metrics, the key tells it to the type checker.
+        if waiting is not None and "metrics" in waiting:
+            snapshot = merge(waiting, snapshot)
+        self._keep(topic, snapshot)
+
+    def _keep(self, topic: protocol.Topic, params: _Params) -> None:
+        self._pending[topic] = params
+        self._pending_changed.set()
+
+    async def _send_notifications(self) -> None:
         # A broken connection fails the send, and the loop of requests receives the disconnect.
         with suppress(WebSocketDisconnect):
             while True:
-                await self._snapshot_changed.wait()
-                self._snapshot_changed.clear()
+                await self._pending_changed.wait()
+                self._pending_changed.clear()
                 async with self._sending:
-                    # Taken under the lock, so a snapshot dropped by `unsubscribe` is not sent after its result.
-                    snapshot = self._snapshot
-                    self._snapshot = None
-                    if snapshot is not None:
-                        notification = protocol.Notification(jsonrpc="2.0", method=protocol.REGISTRY, params=snapshot)
+                    # Taken under the lock, so a notification dropped by `unsubscribe` is not sent after its result.
+                    pending = self._pending
+                    self._pending = {}
+                    for topic, params in pending.items():
+                        notification = protocol.Notification(jsonrpc="2.0", method=topic.method, params=params)
                         await send(self._websocket, notification)
 
     async def _reply(self, request_id: RequestId, result: object) -> None:

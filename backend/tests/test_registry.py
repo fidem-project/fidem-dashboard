@@ -1,17 +1,21 @@
-from datetime import UTC, datetime
-
-from fidem_dashboard.registry import Instance, Registry
+from fidem_dashboard import protocol
+from fidem_dashboard.registry import Registry
 from tests.agents import (
     APPLICATION,
     EMPTY_MANIFEST,
+    FAKE_INSTANCE,
     ROLE,
     VERSION,
     application,
+    fake_instance,
     instance_id,
+    instance_metrics,
     manifest,
     manifest_hash,
+    metrics,
     one_instance,
     ping,
+    received_at,
     role,
     snapshot,
     version,
@@ -107,24 +111,38 @@ async def test_keeps_manifest_while_instance_of_other_version_runs_it(
 
 
 def test_keeps_new_instance_when_replaced_one_is_removed(registry: Registry) -> None:
-    old = make_instance(role="worker")
-    new = make_instance(role=ROLE)
+    old = fake_instance(role="worker")
+    new = fake_instance()
     registry.add(old, EMPTY_MANIFEST)
     registry.add(new, EMPTY_MANIFEST)
 
     registry.remove(old)
 
     assert registry.snapshot() == snapshot(
-        application(APPLICATION, version(VERSION, role(ROLE, manifest("fake-hash", "fake:1")))),
+        application(APPLICATION, version(VERSION, role(ROLE, manifest("fake-hash", FAKE_INSTANCE)))),
     )
 
 
-def make_instance(*, role: str) -> Instance:
-    return Instance(
-        id="fake:1",
-        application=APPLICATION,
-        version=VERSION,
-        role=role,
-        manifest_hash="fake-hash",
-        connected_at=datetime.now(UTC),
-    )
+def test_drops_metrics_of_removed_instance(registry: Registry) -> None:
+    instance = fake_instance()
+    registry.add(instance, EMPTY_MANIFEST)
+    registry.add_metrics(instance, metrics(1, full=True), received_at=received_at(1))
+
+    registry.remove(instance)
+
+    assert (registry.metrics_window(FAKE_INSTANCE), registry.current_metrics(FAKE_INSTANCE)) == (None, None)
+
+
+def test_starts_new_window_for_new_connection_and_skips_metrics_of_replaced_one(registry: Registry) -> None:
+    received: list[protocol.InstanceMetrics] = []
+    registry.subscribe_metrics(FAKE_INSTANCE, received.append)
+    old = fake_instance()
+    new = fake_instance()
+    registry.add(old, EMPTY_MANIFEST)
+    registry.add_metrics(old, metrics(1, full=True), received_at=received_at(1))
+    registry.add(new, EMPTY_MANIFEST)
+
+    registry.add_metrics(old, metrics(2), received_at=received_at(2))
+
+    assert registry.metrics_window(FAKE_INSTANCE) == ()
+    assert received == [instance_metrics(1, full=True)]

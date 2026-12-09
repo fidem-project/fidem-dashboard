@@ -1,4 +1,5 @@
-"""The endpoint of agents: a fidem process connects, says hello and stays in the registry while it is connected.
+"""The endpoint of agents: a fidem process connects, says hello, stays in the registry while it is connected and sends
+its metrics.
 
 The protocol is declared in `fidem.ext.dashboard.protocol`. A message the agent of this major version never sends
 breaks the protocol, and the server closes the connection: the agent connects again with a delay.
@@ -16,9 +17,11 @@ from typing import Final
 from fidem.ext.dashboard.protocol import (
     GET_MANIFEST,
     HELLO,
+    METRICS,
     SUBPROTOCOL,
     HelloParams,
     Manifest,
+    Metrics,
     Request,
     RequestId,
     Response,
@@ -37,6 +40,7 @@ from fidem_dashboard.jsonrpc import (
     send,
     serve_connection,
 )
+from fidem_dashboard.metrics import InvalidSnapshotError
 from fidem_dashboard.registry import Instance, Registry
 
 __all__ = [
@@ -138,7 +142,11 @@ class _AgentConnection:
             if replaced_websocket is not None:
                 await _close_replaced(instance.id, replaced_websocket)
             while True:
-                await self._answer(await receive(self._websocket))
+                message = await receive(self._websocket)
+                if message.get("method") == METRICS:
+                    self._add_metrics(instance, message.get("params"))
+                else:
+                    await self._answer(message)
         except WebSocketDisconnect as disconnect:
             _logger.info("Disconnected instance %s with code %s", instance.id, disconnect.code)
         finally:
@@ -183,8 +191,17 @@ class _AgentConnection:
                     return result
                 case {"id": request_id, "error": error} if request_id == _GET_MANIFEST_ID:
                     raise _invalid_hello(hello_id, f"{GET_MANIFEST} failed: {error}")
+                case {"method": method} if method == METRICS:
+                    raise ProtocolError(f"{METRICS} before the answer to {HELLO}")
                 case _:
                     await self._answer(message)
+
+    def _add_metrics(self, instance: Instance, params: object) -> None:
+        try:
+            metrics = convert(params, Metrics)
+            self._registry.add_metrics(instance, metrics, received_at=datetime.now(UTC))
+        except (ValidationError, InvalidSnapshotError) as error:
+            raise ProtocolError(f"{METRICS}: {error}") from None
 
     async def _answer(self, message: Message) -> None:
         if message.get("method") == HELLO:

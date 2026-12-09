@@ -1,3 +1,6 @@
+import { Link } from "react-router";
+
+import { instancePath, type RoleRef } from "@/config/paths";
 import { formatInstanceCount } from "@/entities/registry/instance-count";
 import { formatAge } from "@/features/applications/utils/instance-age";
 import type { Instance } from "@/protocol.gen";
@@ -5,12 +8,22 @@ import type { Instance } from "@/protocol.gen";
 /** A longer list is collapsed: a role may run dozens of instances. */
 const MAX_EXPANDED = 5;
 
-export function InstanceList({ instances, now }: { instances: readonly Instance[]; now: number }) {
+export function InstanceList({
+  roleRef,
+  instances,
+  now,
+}: {
+  roleRef: RoleRef;
+  instances: readonly Instance[];
+  now: number;
+}) {
   const list = (
     <ul role="list" className="flex flex-col gap-1">
       {instances.map((instance) => (
         <li key={instance.id} className="flex flex-wrap gap-x-3">
-          <code className="font-mono">{instance.id}</code>
+          <Link to={instancePath(roleRef, instance.id)} className="font-mono underline underline-offset-4">
+            {instance.id}
+          </Link>
           <InstanceAge connectedAt={instance.connected_at} now={now} />
         </li>
       ))}

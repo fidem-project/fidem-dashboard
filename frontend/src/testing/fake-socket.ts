@@ -37,10 +37,14 @@ export class FakeSocket implements Socket {
     this.onclose?.(new CloseEvent("close", { code: 1006 }));
   }
 
-  lastRequest(method: string): SentRequest {
-    const request = this.requests.findLast((sent) => sent.method === method);
+  /** The last request of the method, and with these params if given: they are compared as JSON. */
+  lastRequest(method: string, params?: object): SentRequest {
+    const request = this.requests.findLast(
+      (sent) =>
+        sent.method === method && (params === undefined || JSON.stringify(sent.params) === JSON.stringify(params)),
+    );
     if (request === undefined) {
-      throw new Error(`The client sent no ${method} request`);
+      throw new Error(`The client sent no ${method} request ${JSON.stringify(params ?? {})} on this socket`);
     }
     return request;
   }

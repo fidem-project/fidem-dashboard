@@ -56,12 +56,13 @@ function VersionCard({ app, version, now }: { app: string; version: Version; now
 
 /** More than one manifest means the instances of the role run different code: each group gets its hash. */
 function RoleItem({ app, version, role, now }: { app: string; version: string; role: Role; now: number }) {
+  const roleRef = { app, version, role: role.name };
   const instanceCount = role.manifests.reduce((count, manifest) => count + manifest.instances.length, 0);
   const runsDifferentCode = role.manifests.length > 1;
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link to={rolePath({ app, version, role: role.name })} className="font-medium underline underline-offset-4">
+        <Link to={rolePath(roleRef)} className="font-medium underline underline-offset-4">
           {role.name}
         </Link>
         <span className="text-muted-foreground">{formatInstanceCount(instanceCount)}</span>
@@ -78,7 +79,7 @@ function RoleItem({ app, version, role, now }: { app: string; version: string; r
             <p>
               Manifest{" "}
               <Link
-                to={{ pathname: rolePath({ app, version, role: role.name }), search: manifestSearch(manifest.hash) }}
+                to={{ pathname: rolePath(roleRef), search: manifestSearch(manifest.hash) }}
                 title={manifest.hash}
                 className="font-mono underline underline-offset-4"
               >
@@ -87,7 +88,7 @@ function RoleItem({ app, version, role, now }: { app: string; version: string; r
               <span className="text-muted-foreground"> · {formatInstanceCount(manifest.instances.length)}</span>
             </p>
           )}
-          <InstanceList instances={manifest.instances} now={now} />
+          <InstanceList roleRef={roleRef} instances={manifest.instances} now={now} />
         </div>
       ))}
     </>

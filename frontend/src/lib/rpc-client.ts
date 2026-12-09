@@ -104,7 +104,7 @@ export class RpcClient {
 
   /** Resolves with the result of the request, rejects with `RpcError` or `ConnectionClosedError`. */
   async request(method: string, params: unknown): Promise<unknown> {
-    const socket = this.#status === "connected" ? this.#socket : null;
+    const socket = this.#openSocket();
     if (socket === null) {
       throw new ConnectionClosedError();
     }
@@ -115,9 +115,9 @@ export class RpcClient {
     });
   }
 
-  /** Resolves once the connection is open: at once if it is open now. */
+  /** Resolves once the connection is open: at once if it is open now, never after `close`. */
   async connected(): Promise<void> {
-    if (this.#status === "connected") {
+    if (this.#openSocket() !== null) {
       return;
     }
     await new Promise<void>((resolve) => {
@@ -195,6 +195,11 @@ export class RpcClient {
     } else {
       pending?.resolve(message.result);
     }
+  }
+
+  /** The socket of the open connection: `close` forgets the socket and keeps the status. */
+  #openSocket(): Socket | null {
+    return this.#status === "connected" ? this.#socket : null;
   }
 
   /** Forgets the socket and its handlers, so its late events change nothing. */

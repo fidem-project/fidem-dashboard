@@ -18,6 +18,9 @@ export const EXECUTION_GRAPH_SEGMENT = "graph";
 /** The path segment of the DI graph of the role. */
 export const DEPENDENCY_GRAPH_SEGMENT = "di";
 
+/** The page of an instance. Its ID, `hostname:pid`, keeps `:` in the path: a path segment may have it. */
+export const INSTANCE_PATH = `${ROLE_PATH}/instances/:instance`;
+
 /** The query parameter that picks one of the manifests of a role. */
 export const MANIFEST_PARAM = "manifest";
 
@@ -43,6 +46,10 @@ export function executionGraphPath(role: RoleRef): string {
 
 export function dependencyGraphPath(role: RoleRef): string {
   return generatePath(`${ROLE_PATH}/${DEPENDENCY_GRAPH_SEGMENT}`, { ...role });
+}
+
+export function instancePath(role: RoleRef, instance: string): string {
+  return generatePath(INSTANCE_PATH, { ...role, instance });
 }
 
 /** The query of a role page that picks the manifest. */

@@ -60,6 +60,26 @@ describe("Applications", () => {
       expect(screen.getByText("web-1:41").closest("li")).toHaveTextContent("connected 5 minutes ago");
     });
 
+    it("links each instance to its page, in a group of a manifest too", async () => {
+      await showRegistry(
+        buildWallets({
+          web: [
+            buildRoleManifest("9f2c4e1a7b3d5f6071e2", ["web-1:41"]),
+            buildRoleManifest("0aa17c93e5d24b6f88c1", ["web-3:12"]),
+          ],
+        }),
+      );
+
+      expect(screen.getByRole("link", { name: "web-1:41" })).toHaveAttribute(
+        "href",
+        "/apps/wallets/1.4.0/web/instances/web-1:41",
+      );
+      expect(screen.getByRole("link", { name: "web-3:12" })).toHaveAttribute(
+        "href",
+        "/apps/wallets/1.4.0/web/instances/web-3:12",
+      );
+    });
+
     it("collapses the instances of a role when there are more than five", async () => {
       const ids = ["web-1:41", "web-2:57", "web-3:12", "web-4:88", "web-5:23", "web-6:70"];
 

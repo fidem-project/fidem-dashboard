@@ -1,4 +1,5 @@
 import { PageHeading } from "@/components/page-heading";
+import { RegistryConnecting } from "@/entities/registry/components/registry-connecting";
 import { useRegistry } from "@/entities/registry/registry-context";
 import { ApplicationList } from "@/features/applications/components/application-list";
 import { NoApplications } from "@/features/applications/components/no-applications";
@@ -15,7 +16,7 @@ export function Applications() {
       <PageHeading title="Applications" />
       <div className="mt-6">
         {snapshot === null ? (
-          subscribeError === null && <p className="text-muted-foreground">Connecting…</p>
+          <RegistryConnecting />
         ) : snapshot.registry.applications.length === 0 ? (
           <NoApplications />
         ) : (

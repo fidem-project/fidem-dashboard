@@ -5,10 +5,17 @@ import { Applications } from "@/app/routes/applications";
 import { DeclarationRoute } from "@/app/routes/declaration";
 import { DependencyGraphRoute } from "@/app/routes/dependency-graph";
 import { ExecutionGraphRoute } from "@/app/routes/execution-graph";
+import { InstanceRoute } from "@/app/routes/instance";
 import { NotFound } from "@/app/routes/not-found";
 import { RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
-import { DECLARATION_SEGMENTS, DEPENDENCY_GRAPH_SEGMENT, EXECUTION_GRAPH_SEGMENT, ROLE_PATH } from "@/config/paths";
+import {
+  DECLARATION_SEGMENTS,
+  DEPENDENCY_GRAPH_SEGMENT,
+  EXECUTION_GRAPH_SEGMENT,
+  INSTANCE_PATH,
+  ROLE_PATH,
+} from "@/config/paths";
 
 /** The routes of the app: the browser router of `main.tsx` and the memory router of the tests share them. */
 export const routes: RouteObject[] = [
@@ -29,6 +36,8 @@ export const routes: RouteObject[] = [
           { path: DEPENDENCY_GRAPH_SEGMENT, element: <DependencyGraphRoute /> },
         ],
       },
+      // Not under the role layout: the page of an instance has no tabs and no manifest switcher.
+      { path: INSTANCE_PATH, element: <InstanceRoute /> },
       { path: "*", element: <NotFound /> },
     ],
   },

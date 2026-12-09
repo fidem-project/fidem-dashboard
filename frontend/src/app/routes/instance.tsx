@@ -2,7 +2,7 @@ import { useParams } from "react-router";
 
 import { manifestSearch, type RoleRef } from "@/config/paths";
 import { ManifestLinksContext } from "@/entities/manifest/hooks/manifest-links";
-import { instanceLoad } from "@/entities/metrics/instance-load";
+import { instanceLoad, loadHistory } from "@/entities/metrics/instance-load";
 import { useInstanceMetrics } from "@/entities/metrics/metrics-context";
 import { RegistryConnecting } from "@/entities/registry/components/registry-connecting";
 import { useRegistry } from "@/entities/registry/registry-context";
@@ -18,7 +18,7 @@ import { useRoleRef } from "@/hooks/use-role-ref";
 const NO_LOAD_TIMEOUT_MS = 5_000;
 
 /**
- * The page of an instance: its load over the last seconds.
+ * The page of an instance: its load over the last seconds and over the history.
  *
  * The router keeps the page mounted when only the instance in the path changes, so the key starts each instance
  * afresh: the metrics, the remembered hash and the timeout belong to one instance.
@@ -35,7 +35,8 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
   const role = snapshot === null ? undefined : findRole(snapshot.registry, roleRef);
   const runningHash = role === undefined ? undefined : instanceHash(role, instanceId);
   const hash = useLastHash(runningHash);
-  const load = instanceLoad(useInstanceMetrics(instanceId));
+  const series = useInstanceMetrics(instanceId);
+  const load = instanceLoad(series);
   const hasWaited = useHasElapsed(NO_LOAD_TIMEOUT_MS);
   const isConnected = runningHash !== undefined;
   return (
@@ -47,7 +48,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
         ) : (
           <>
             <InstanceStatus isConnected={isConnected} reportsNoLoad={load === null && hasWaited} />
-            {load !== null && <InstanceLoadView load={load} hash={hash} />}
+            {load !== null && <InstanceLoadView load={load} history={loadHistory(series)} hash={hash} />}
             {load === null && isConnected && !hasWaited && (
               <p className="text-muted-foreground">Waiting for the load…</p>
             )}

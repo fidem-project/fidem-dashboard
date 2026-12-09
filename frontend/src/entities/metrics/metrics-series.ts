@@ -1,7 +1,7 @@
 import type { InstanceMetrics, Metrics, OperationMetrics } from "@/protocol.gen";
 
 /** How far back the series goes in `uptime`: the window of the server. */
-const SERIES_SECONDS = 15 * 60;
+export const SERIES_SECONDS = 15 * 60;
 
 /**
  * The full state of an instance at one snapshot: the counters of every operation that started at least once.

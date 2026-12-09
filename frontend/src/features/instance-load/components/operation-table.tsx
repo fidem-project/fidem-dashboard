@@ -31,7 +31,8 @@ export function OperationTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <caption className="mb-2 text-start font-semibold">Operations</caption>
+        {/* The heading of the section shows the period, the caption only names the table. */}
+        <caption className="sr-only">Operations</caption>
         <thead className="text-muted-foreground">
           <tr className="border-b">
             <HeaderCell>Operation</HeaderCell>

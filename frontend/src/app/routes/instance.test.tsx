@@ -7,6 +7,7 @@ import type { InstanceMetrics, Registry } from "@/protocol.gen";
 import { buildCommand, buildEvent, buildEventHandler, buildManifest, buildQuery } from "@/testing/build-manifest";
 import { buildMetrics, buildOperation, durations, snapshotOf } from "@/testing/build-metrics";
 import { buildRoleManifest, registryOfWeb } from "@/testing/build-registry";
+import { legendValues, plottedSeries } from "@/testing/fake-uplot";
 import { renderApp } from "@/testing/render-app";
 
 const INSTANCE = "web-1:41";
@@ -75,6 +76,18 @@ function figure(term: string): HTMLElement | null {
   return screen.getByText(term, { selector: "dt" }).closest("div");
 }
 
+/** The series of a chart by their labels. */
+function chart(title: string) {
+  return plottedSeries(screen.getByRole("img", { name: title }));
+}
+
+/** The last values of a chart by the labels of their series. */
+function legend(title: string) {
+  return legendValues(screen.getByRole("img", { name: title }));
+}
+
+const CHARTS = ["Operations per second", "In flight", "Duration", "Event loop lag", "CPU", "Memory"];
+
 describe("Instance", () => {
   it("shows the instance under the way back to its role, on the manifest of the instance", async () => {
     await openInstance();
@@ -109,6 +122,70 @@ describe("Instance", () => {
 
     expect(figure("CPU")).toHaveTextContent("100%");
     expect(figure("Memory")).toHaveTextContent("—");
+  });
+
+  describe("charts", () => {
+    it("draw the load at each snapshot, the last point as the figures show it", async () => {
+      await openInstance();
+
+      expect(screen.getAllByRole("img").map((image) => image.getAttribute("aria-label"))).toEqual(CHARTS);
+      // The first snapshot has nothing to count the rates from.
+      expect(chart("Operations per second")).toMatchObject({ "Operations/s": [null, 8], "Errors/s": [null, 0.5] });
+      expect(chart("In flight")).toMatchObject({ Operations: [0, 3], Deliveries: [0, 1] });
+      expect(chart("Duration")).toMatchObject({ p50: [null, 2], p95: [null, 3] });
+      expect(chart("Event loop lag")).toMatchObject({ Lag: [0, 12] });
+      expect(chart("CPU")).toMatchObject({ CPU: [null, 50] });
+      expect(chart("Memory")).toMatchObject({ Memory: [100, 100] });
+      expect(legend("Operations per second")).toMatchObject({
+        "Operations/s": "8.0",
+        "Errors/s": "0.5",
+      });
+    });
+
+    it("add a point with each snapshot", async () => {
+      const { server } = await openInstance();
+
+      await server.sendMetrics(snapshotOf(INSTANCE, buildMetrics(111, { cpu_seconds: 21, memory_bytes: null })));
+
+      expect(chart("CPU")).toMatchObject({ CPU: [null, 50, 100] });
+      expect(chart("Memory")).toMatchObject({ Memory: [100, 100, null] });
+      expect(legend("Memory")).toMatchObject({ Memory: "—" });
+    });
+
+    it("draw a percentile above the last bound at the bound and tell it apart in the legend", async () => {
+      const { server } = await openInstance();
+
+      await server.sendMetrics(
+        snapshotOf(
+          INSTANCE,
+          buildMetrics(120, {
+            operations: [
+              buildOperation("transfer", {
+                started: 53,
+                succeeded: 46,
+                failed: 5,
+                durations: durations({ 2: 50, 17: 1 }),
+              }),
+            ],
+          }),
+        ),
+      );
+
+      // From 110 the one transfer that finished took longer than the last bound.
+      expect(chart("Duration")).toMatchObject({ p95: [null, 3, Math.log2(60_000)] });
+      expect(legend("Duration")).toMatchObject({
+        p50: "> 60 s",
+        p95: "> 60 s",
+      });
+    });
+
+    it("start afresh when the agent restarts", async () => {
+      const { server } = await openInstance();
+
+      await server.sendMetrics(snapshotOf(INSTANCE, buildMetrics(5, { full: true })));
+
+      expect(chart("CPU")).toMatchObject({ CPU: [null] });
+    });
   });
 
   it("lists the operations from the most frequent and links them once the manifest loads", async () => {
@@ -210,6 +287,7 @@ describe("Instance", () => {
       });
       const { server } = await openInstance([]);
       expect(screen.getByText("Waiting for the load…")).toBeInTheDocument();
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(5_000);

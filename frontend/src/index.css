@@ -1,11 +1,12 @@
 /* The styles of React Flow come with the graph pages in their own layer: Tailwind's base does not break them, and
-   the utilities override them. */
-@layer theme, base, xyflow, components, utilities;
+   the utilities override them. The styles of uPlot take a layer of their own for the same reason. */
+@layer theme, base, xyflow, uplot, components, utilities;
 
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "uplot/dist/uPlot.min.css" layer(uplot);
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -71,8 +72,9 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
+  /* The first two series of a chart: blue and orange, apart for color-blind readers too. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
@@ -107,8 +109,8 @@
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
+    --chart-1: #338ced;
+    --chart-2: #e76624;
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
@@ -132,5 +134,15 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer components {
+  /* The legend of a chart follows the text of the page, and its labels hide no series, so they are not clickable. */
+  .uplot {
+    font-family: inherit;
+  }
+  .u-series th {
+    cursor: default;
   }
 }

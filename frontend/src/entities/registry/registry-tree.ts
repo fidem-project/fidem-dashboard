@@ -26,3 +26,8 @@ export function* runningHashes(registry: Registry): Generator<string> {
     }
   }
 }
+
+/** The hash of the manifest the instance runs, `undefined` when the instance is not connected in the role. */
+export function instanceHash(role: Role, instanceId: string): string | undefined {
+  return role.manifests.find((manifest) => manifest.instances.some((instance) => instance.id === instanceId))?.hash;
+}

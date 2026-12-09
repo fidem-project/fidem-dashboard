@@ -1,11 +1,12 @@
 import { Suspense } from "react";
-import { Outlet, useLocation, useParams } from "react-router";
+import { Outlet, useLocation } from "react-router";
 
 import type { RoleOutletContext } from "@/app/routes/role-outlet";
 import type { RoleRef } from "@/config/paths";
 import { ManifestLinksContext } from "@/entities/manifest/hooks/manifest-links";
 import { useManifest } from "@/entities/manifest/manifest-context";
 import { shortHash } from "@/entities/manifest/manifest-hash";
+import { RegistryConnecting } from "@/entities/registry/components/registry-connecting";
 import { findRole } from "@/entities/registry/registry-tree";
 import { useRegistry } from "@/entities/registry/registry-context";
 import { ManifestSwitcher } from "@/features/role-manifest/components/manifest-switcher";
@@ -14,6 +15,7 @@ import { RoleStatus } from "@/features/role-manifest/components/role-status";
 import { RoleTabs } from "@/features/role-manifest/components/role-tabs";
 import { useManifestHash } from "@/features/role-manifest/hooks/use-manifest-hash";
 import { useRevealAnchor } from "@/hooks/use-reveal-anchor";
+import { useRoleRef } from "@/hooks/use-role-ref";
 
 /**
  * The layout of the pages of a role: picks the manifest, loads it and tells when its code no longer runs.
@@ -27,7 +29,7 @@ export function RoleLayout() {
 }
 
 function RolePage({ roleRef }: { roleRef: RoleRef }) {
-  const { snapshot, subscribeError } = useRegistry();
+  const { snapshot } = useRegistry();
   const role = snapshot === null ? undefined : findRole(snapshot.registry, roleRef);
   const hash = useManifestHash(role);
   const { search } = useLocation();
@@ -37,7 +39,7 @@ function RolePage({ roleRef }: { roleRef: RoleRef }) {
         <RoleHeading roleRef={roleRef} />
         <RoleTabs />
         {snapshot === null ? (
-          subscribeError === null && <p className="text-muted-foreground">Connecting…</p>
+          <RegistryConnecting />
         ) : (
           <>
             {role !== undefined && role.manifests.length > 1 && <ManifestSwitcher role={role} shownHash={hash} />}
@@ -69,13 +71,4 @@ function ManifestPages({ hash }: { hash: string }) {
     case "failed":
       return <p className="text-destructive">Manifest unavailable: {result.message}</p>;
   }
-}
-
-/** The route of the layout has all three parameters in its path. */
-function useRoleRef(): RoleRef {
-  const { app, version, role } = useParams();
-  if (app === undefined || version === undefined || role === undefined) {
-    throw new Error("RoleLayout must be rendered by the route of a role");
-  }
-  return { app, version, role };
 }

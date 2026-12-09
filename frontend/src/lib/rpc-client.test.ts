@@ -182,5 +182,17 @@ describe("RpcClient", () => {
       expect(sockets.last.isClosed).toBe(true);
       expect(sockets.all).toHaveLength(1);
     });
+
+    it("rejects the pending requests and never resolves connected", async () => {
+      const { client, sockets } = connectClient();
+      sockets.last.open();
+      const request = client.request("get_manifest", { hash: "9f2c4e1a7b3d" });
+
+      client.close();
+
+      await expect(request).rejects.toBeInstanceOf(ConnectionClosedError);
+      // A request retried on the next connection would otherwise retry at once, forever.
+      await expect(Promise.race([client.connected(), Promise.resolve("pending")])).resolves.toBe("pending");
+    });
   });
 });

@@ -3,7 +3,8 @@ import type { Registry, SubscribeParams } from "@/protocol.gen";
 
 const SUBSCRIBE = "subscribe";
 const REGISTRY = "registry";
-const REGISTRY_TOPIC = { topic: { kind: REGISTRY } } satisfies SubscribeParams;
+/** The params of `subscribe` for the registry. */
+export const REGISTRY_TOPIC = { topic: { kind: REGISTRY } } satisfies SubscribeParams;
 
 export interface RegistrySnapshot {
   readonly registry: Registry;

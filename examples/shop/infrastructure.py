@@ -4,12 +4,14 @@ The store stands in for a database, the gateway and the carrier stand in for ext
 they would do. A write goes into the unit of work of its transaction and reaches the store when the transaction ends.
 """
 
-from asyncio import CancelledError, Queue, create_task
+from asyncio import CancelledError, Queue, create_task, sleep
 from collections.abc import AsyncGenerator, MutableMapping, MutableSequence, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from logging import getLogger
+from math import exp, log
+from random import uniform
 from time import perf_counter
 from typing import Final
 
@@ -41,13 +43,19 @@ from examples.shop.effects import (
 )
 
 __all__ = [
+    "TEA",
     "Settings",
     "log_slow_effects",
 ]
 
 _logger: Final = getLogger(__name__)
 
+TEA: Final = Product(sku="tea", name="Sencha", price=Decimal("8.90"), stock=10)
+"""The product the store is seeded with."""
+
 _SLOW_EFFECT_SECONDS: Final = 1.0
+_MIN_EXTERNAL_CALL_SECONDS: Final = 0.005
+_MAX_EXTERNAL_CALL_SECONDS: Final = 0.5
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -59,7 +67,7 @@ class Settings:
 # ── Store ─────────────────────────────────────────────────
 @dataclass(slots=True)
 class Store:
-    """Customers, products and orders of the running process, seeded with two customers and a product."""
+    """Customers, products and orders of the running process, seeded with three customers and a product."""
 
     customers_by_key: MutableMapping[str, Customer] = field(default_factory=dict)
     products: MutableMapping[str, Product] = field(default_factory=dict)
@@ -120,7 +128,7 @@ class MailSender:
     async def run(self) -> None:
         while True:
             email = await self._queue.get()
-            _logger.info("Email from %s to %s: %s", self._sender, email.to, email.subject)
+            _logger.debug("Email from %s to %s: %s", self._sender, email.to, email.subject)
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +144,8 @@ async def store() -> Store:
     seeded = Store()
     seeded.customers_by_key["alice-key"] = Customer(id="alice", email="alice@example.com", is_staff=False)
     seeded.customers_by_key["bob-key"] = Customer(id="bob", email="bob@example.com", is_staff=True)
-    seeded.products["tea"] = Product(sku="tea", name="Sencha", price=Decimal("8.90"), stock=10)
+    seeded.customers_by_key["carol-key"] = Customer(id="carol", email="carol@example.com", is_staff=False)
+    seeded.products[TEA.sku] = TEA
     return seeded
 
 
@@ -173,9 +182,9 @@ async def mail_sender(settings: Settings, queue: MailQueue) -> AsyncGenerator[Ma
 
 @dependency(lifetime=EffectDependencyLifetime.EFFECT)
 async def payment_session(settings: Settings) -> AsyncGenerator[PaymentSession]:
-    _logger.info("Connected to %s", settings.payment_gateway_url)
+    _logger.debug("Connected to %s", settings.payment_gateway_url)
     yield PaymentSession(settings.payment_gateway_url)
-    _logger.info("Disconnected from %s", settings.payment_gateway_url)
+    _logger.debug("Disconnected from %s", settings.payment_gateway_url)
 
 
 # ── Middlewares ───────────────────────────────────────────
@@ -255,20 +264,31 @@ async def handle_set_order_status(work: UnitOfWork, effect: SetOrderStatusEffect
 
 
 # ── External services ─────────────────────────────────────
+# The services answer in from 5 to 500 ms, uniformly on the log scale: the durations of the operations spread over
+# the buckets of the dashboard, and none is slow enough for `log_slow_effects`.
+async def _call_external_service() -> None:
+    low = log(_MIN_EXTERNAL_CALL_SECONDS)
+    high = log(_MAX_EXTERNAL_CALL_SECONDS)
+    await sleep(exp(uniform(low, high)))  # noqa: S311 - a delay needs no secure randomness
+
+
 @effect_handler
 async def handle_charge_card(session: PaymentSession, effect: ChargeCardEffect, effect_id: EffectId) -> str:
-    _logger.info("Charged %s for order %s at %s", effect.amount, effect.order_id, session.gateway_url)
+    await _call_external_service()
+    _logger.debug("Charged %s for order %s at %s", effect.amount, effect.order_id, session.gateway_url)
     return f"payment-{effect_id}"
 
 
 @effect_handler
 async def handle_book_shipment(effect: BookShipmentEffect, effect_id: EffectId) -> str:
-    _logger.info("Booked a shipment of order %s", effect.order_id)
+    await _call_external_service()
+    _logger.debug("Booked a shipment of order %s", effect.order_id)
     return f"parcel-{effect_id}"
 
 
 @effect_handler
 async def handle_send_email(queue: MailQueue, effect: SendEmailEffect) -> None:
+    await _call_external_service()
     queue.put(Email(effect.to, effect.subject))
 
 

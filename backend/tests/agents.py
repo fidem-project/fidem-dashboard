@@ -1,7 +1,9 @@
-"""The test application, the expected snapshots of the registry and the messages of a fake agent."""
+"""The test application, the expected snapshots of the registry and of metrics and the messages of a fake agent."""
 
 from asyncio import timeout
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from json import dumps, loads
 from socket import gethostname
 from typing import Any, Final
@@ -9,11 +11,12 @@ from unittest.mock import ANY
 
 from fidem import Fidem, Query, query, query_handler
 from fidem.ext.dashboard.manifest import build_manifest, manifest_hash as hash_of
-from fidem.ext.dashboard.protocol import HELLO, HelloParams, Manifest
+from fidem.ext.dashboard.protocol import HELLO, METRICS, HelloParams, Manifest, Metrics, OperationKind, OperationMetrics
 from fidem.ext.msgspec import MsgspecSerializer
 from websockets.asyncio.client import ClientConnection
 
 from fidem_dashboard import protocol
+from fidem_dashboard.registry import Instance
 
 TOKEN: Final = "secret"
 APPLICATION: Final = "wallets"
@@ -90,10 +93,83 @@ def one_instance(fidem: Fidem, pid: int) -> protocol.Registry:
     )
 
 
+# ── Metrics ───────────────────────────────────────────────
+DURATION_BUCKETS: Final = (0.001, 0.01)
+FAKE_INSTANCE: Final = "fake:1"
+"""The ID of the instance of the fake agent."""
+
+
+def metrics(
+    uptime: float,
+    *operations: OperationMetrics,
+    full: bool = False,
+    loop_lag_max: float = 0.0,
+) -> Metrics:
+    """A snapshot as an agent sends it: CPU time grows with `uptime`, a full snapshot has the buckets."""
+    snapshot = Metrics(
+        uptime=uptime,
+        full=full,
+        operations=list(operations),
+        loop_lag_max=loop_lag_max,
+        cpu_seconds=uptime / 10,
+        memory_bytes=None,
+    )
+    if full:
+        snapshot["duration_buckets"] = list(DURATION_BUCKETS)
+    return snapshot
+
+
+def operation(name: str, started: int, *, kind: OperationKind = "command_handler") -> OperationMetrics:
+    """An operation that has finished each time it started, all within the first bucket."""
+    return OperationMetrics(
+        name=name,
+        kind=kind,
+        started=started,
+        succeeded=started,
+        failed=0,
+        cancelled=0,
+        durations=[started, 0, 0],
+    )
+
+
+def instance_metrics(
+    uptime: float,
+    *operations: OperationMetrics,
+    full: bool = False,
+    loop_lag_max: float = 0.0,
+) -> protocol.InstanceMetrics:
+    """A snapshot of the fake agent as the server keeps it, received `uptime` seconds after the epoch."""
+    return protocol.InstanceMetrics(
+        instance=FAKE_INSTANCE,
+        received_at=received_at(uptime).isoformat(),
+        metrics=metrics(uptime, *operations, full=full, loop_lag_max=loop_lag_max),
+    )
+
+
+def received_at(uptime: float) -> datetime:
+    return datetime.fromtimestamp(uptime, UTC)
+
+
+def uptimes(snapshots: Sequence[protocol.InstanceMetrics]) -> Sequence[float]:
+    return [snapshot["metrics"]["uptime"] for snapshot in snapshots]
+
+
 # ── Fake agent ────────────────────────────────────────────
+def fake_instance(*, role: str = ROLE) -> Instance:
+    """The instance of the fake agent as the server adds it to the registry."""
+    return Instance(
+        id=FAKE_INSTANCE,
+        application=APPLICATION,
+        version=VERSION,
+        role=role,
+        manifest_hash="fake-hash",
+        connected_at=datetime.now(UTC),
+    )
+
+
 def hello_params(
     *,
-    instance: str = "fake:1",
+    instance: str = FAKE_INSTANCE,
     application: str = APPLICATION,
     version: str = VERSION,
     role: str = ROLE,
@@ -136,3 +212,7 @@ async def join(client: ClientConnection, params: HelloParams) -> None:
         await send(client, {"jsonrpc": "2.0", "id": message["id"], "result": EMPTY_MANIFEST})
         message = await receive(client)
     assert message == {"jsonrpc": "2.0", "id": 1, "result": None}
+
+
+async def send_metrics(client: ClientConnection, params: object) -> None:
+    await send(client, {"jsonrpc": "2.0", "method": METRICS, "params": params})

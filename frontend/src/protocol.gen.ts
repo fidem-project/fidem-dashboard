@@ -4,6 +4,8 @@ export interface Protocol {
   Registry: Registry;
   SubscribeParams: SubscribeParams;
   GetManifestParams: GetManifestParams;
+  GetMetricsParams: GetMetricsParams;
+  InstanceMetrics: InstanceMetrics;
   Manifest: Manifest;
   ErrorObject: ErrorObject;
 }
@@ -37,13 +39,49 @@ export interface Instance {
  * The params of `subscribe` and `unsubscribe`.
  */
 export interface SubscribeParams {
-  topic: RegistryTopic;
+  topic: RegistryTopic | MetricsTopic;
 }
 export interface RegistryTopic {
   kind: "registry";
 }
+/**
+ * The metrics of the instance with this ID, of each of its connections: it need not be connected yet.
+ */
+export interface MetricsTopic {
+  kind: "metrics";
+  instance: string;
+}
 export interface GetManifestParams {
   hash: string;
+}
+export interface GetMetricsParams {
+  instance: string;
+}
+/**
+ * A snapshot of the metrics of an instance: the notification `metrics` and an element of the window.
+ */
+export interface InstanceMetrics {
+  instance: string;
+  metrics: Metrics;
+  received_at: string;
+}
+export interface Metrics {
+  cpu_seconds: number;
+  duration_buckets?: number[];
+  full: boolean;
+  loop_lag_max: number;
+  memory_bytes: number | null;
+  operations: OperationMetrics[];
+  uptime: number;
+}
+export interface OperationMetrics {
+  cancelled: number;
+  durations: number[];
+  failed: number;
+  kind: "command_handler" | "event_handler" | "query_handler";
+  name: string;
+  started: number;
+  succeeded: number;
 }
 /**
  * The code of a role: the declarations and their resolved links, without the application and the process.

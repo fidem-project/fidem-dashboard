@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from logging import WARNING
 
@@ -11,18 +11,21 @@ from websockets.frames import CloseCode
 from fidem_dashboard.agent import AgentTimeouts
 from fidem_dashboard.registry import Registry
 from tests.agents import (
+    FAKE_INSTANCE,
     hello_params,
     instance_id,
     join,
     manifest_hash,
+    metrics,
     one_instance,
     receive,
     send,
     send_hello,
+    send_metrics,
     snapshot,
     wait_closed,
 )
-from tests.conftest import ConnectClient, RunAgent, WaitForRegistry
+from tests.conftest import ConnectClient, RunAgent, WaitForMetrics, WaitForRegistry
 
 METHOD_NOT_FOUND_REPLY = {
     "jsonrpc": "2.0",
@@ -192,6 +195,7 @@ class TestMessages:
         argnames="message",
         argvalues=[
             pytest.param('{"jsonrpc": "2.0", "method": "progress"}', id="notification"),
+            pytest.param('{"jsonrpc": "2.0", "method": "metrics", "params": {}}', id="metrics"),
             pytest.param('{"jsonrpc": "2.0", "id": 1, "method": "ping"}', id="other-request"),
             pytest.param("not json", id="not-json"),
             pytest.param("[]", id="not-json-rpc"),
@@ -249,6 +253,58 @@ class TestMessages:
             reply = await receive(client)
 
         assert reply == METHOD_NOT_FOUND_REPLY
+
+
+class TestMetrics:
+    async def test_adds_snapshots_with_time_of_receipt_in_utc(
+        self,
+        connect_client: ConnectClient,
+        wait_for_metrics: WaitForMetrics,
+    ) -> None:
+        async with connect_client() as client:
+            await join(client, hello_params())
+            await send_metrics(client, metrics(1, full=True))
+            await send_metrics(client, metrics(2))
+
+            window = await wait_for_metrics(FAKE_INSTANCE, 2)
+
+        assert [snapshot["metrics"] for snapshot in window] == [metrics(1, full=True), metrics(2)]
+        assert all(datetime.fromisoformat(snapshot["received_at"]).tzinfo == UTC for snapshot in window)
+
+    @pytest.mark.parametrize(
+        argnames="params",
+        argvalues=[
+            pytest.param({"uptime": 1.0}, id="invalid"),
+            pytest.param(metrics(1), id="first-not-full"),
+        ],
+    )
+    async def test_closes_connection_on_snapshot_the_window_cannot_start_with(
+        self,
+        connect_client: ConnectClient,
+        registry: Registry,
+        params: object,
+    ) -> None:
+        async with connect_client() as client:
+            await join(client, hello_params())
+            await send_metrics(client, params)
+
+            closed = await wait_closed(client)
+
+        assert closed == (CloseCode.PROTOCOL_ERROR, "")
+        assert registry.metrics_window(FAKE_INSTANCE) is None
+
+    async def test_closes_connection_on_metrics_while_it_waits_for_manifest(
+        self,
+        connect_client: ConnectClient,
+    ) -> None:
+        async with connect_client() as client:
+            await send_hello(client, hello_params())
+            await receive(client)
+            await send_metrics(client, metrics(1, full=True))
+
+            closed = await wait_closed(client)
+
+        assert closed == (CloseCode.PROTOCOL_ERROR, "")
 
 
 class TestReplacement:

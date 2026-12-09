@@ -9,7 +9,7 @@ authors = [
 # The image runs one Python version, and CI checks only it.
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "fidem>=0.2,<0.3",
+    "fidem>=0.3,<0.4",
     "msgspec>=0.23.0",
     "starlette>=1.10.0",
     "uvicorn>=0.55.0",
@@ -35,7 +35,7 @@ lint = [
     { include-group = "test" },
 ]
 test = [
-    "fidem[dashboard,msgspec]>=0.2,<0.3",
+    "fidem[dashboard,msgspec]>=0.3,<0.4",
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",

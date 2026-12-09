@@ -11,12 +11,14 @@ from typing import Any, Final
 from fidem.ext.dashboard.protocol import ErrorObject, Manifest
 from msgspec.json import schema_components
 
-from fidem_dashboard.protocol import GetManifestParams, Registry, SubscribeParams
+from fidem_dashboard.protocol import GetManifestParams, GetMetricsParams, InstanceMetrics, Registry, SubscribeParams
 
 _MODELS: Final = (
     Registry,
     SubscribeParams,
     GetManifestParams,
+    GetMetricsParams,
+    InstanceMetrics,
     Manifest,
     ErrorObject,
 )

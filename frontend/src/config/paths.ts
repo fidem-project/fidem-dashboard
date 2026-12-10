@@ -18,6 +18,9 @@ export const EXECUTION_GRAPH_SEGMENT = "graph";
 /** The path segment of the DI graph of the role. */
 export const DEPENDENCY_GRAPH_SEGMENT = "di";
 
+/** The path segment of the load of the role. */
+export const LOAD_SEGMENT = "load";
+
 /** The page of an instance. Its ID, `hostname:pid`, keeps `:` in the path: a path segment may have it. */
 export const INSTANCE_PATH = `${ROLE_PATH}/instances/:instance`;
 
@@ -46,6 +49,10 @@ export function executionGraphPath(role: RoleRef): string {
 
 export function dependencyGraphPath(role: RoleRef): string {
   return generatePath(`${ROLE_PATH}/${DEPENDENCY_GRAPH_SEGMENT}`, { ...role });
+}
+
+export function loadPath(role: RoleRef): string {
+  return generatePath(`${ROLE_PATH}/${LOAD_SEGMENT}`, { ...role });
 }
 
 export function instancePath(role: RoleRef, instance: string): string {

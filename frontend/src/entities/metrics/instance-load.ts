@@ -29,6 +29,8 @@ export interface OperationsLoad {
   readonly errorsPerSecond: number | null;
   /** Started and not yet finished at the last snapshot. */
   readonly inFlight: number;
+  /** The percentiles of several instances add up their durations first. */
+  readonly durations: Histogram;
   readonly p50: Percentile | null;
   readonly p95: Percentile | null;
 }
@@ -38,7 +40,7 @@ export interface OperationLoad extends OperationsLoad {
   readonly name: string;
 }
 
-/** The load of the whole instance: a point of the charts. */
+/** The load of the whole instance, or of a role over its instances: the figures of the page. */
 export interface InstanceTotals extends OperationsLoad {
   /** The outbox deliveries in flight: the event handlers in flight. */
   readonly deliveriesInFlight: number;
@@ -48,21 +50,23 @@ export interface InstanceTotals extends OperationsLoad {
   readonly memoryBytes: number | null;
 }
 
-/** The load of the whole instance and of each operation: the figures and the table. */
+/** The load of the whole instance or role and of each operation: the figures and the table. */
 export interface InstanceLoad extends InstanceTotals {
   /** From the most frequent one, then by name. */
   readonly operations: readonly OperationLoad[];
 }
 
-/** The load of the instance at a snapshot: a point of the history. */
-export interface LoadPoint {
+/** The load of an instance or of a role at a moment: a point of the charts. */
+export interface TimedLoad {
   /** When the server received the snapshot of the point, in seconds since the epoch. */
   readonly time: number;
+  readonly load: InstanceTotals;
+}
+
+/** The load of the instance at a snapshot: a point of the history. */
+export interface LoadPoint extends TimedLoad {
   /** The history keeps its last minutes by the `uptime` of the snapshots. */
   readonly uptime: number;
-  readonly load: InstanceTotals;
-  /** The durations of all the operations over the period of the point: the percentiles of a role add them up. */
-  readonly durations: Histogram;
 }
 
 /** The counters an operation adds up over a period: the whole life of the agent at one point, or a difference. */
@@ -111,12 +115,10 @@ export function instanceTotals(series: MetricsSeries): InstanceTotals | null {
  */
 export function loadPoint(series: MetricsSeries): LoadPoint {
   const period = lastPeriod(series);
-  const { end, total } = period;
   return {
-    time: Date.parse(end.receivedAt) / 1000,
-    uptime: end.uptime,
+    time: Date.parse(period.end.receivedAt) / 1000,
+    uptime: period.end.uptime,
     load: totalsOf(period),
-    durations: histogramOf(total, end),
   };
 }
 
@@ -196,18 +198,17 @@ function sumCounts(counts: readonly Counts[]): Counts {
 }
 
 function load(counts: Counts, { seconds, end }: Period): OperationsLoad {
-  const durations = histogramOf(counts, end);
   return {
     operationsPerSecond: seconds === null ? null : counts.finished / seconds,
     errorsPerSecond: seconds === null ? null : counts.failed / seconds,
     inFlight: counts.inFlight,
-    p50: percentile(durations, 0.5),
-    p95: percentile(durations, 0.95),
+    ...durationsLoad({ bounds: end.durationBuckets, counts: counts.durations }),
   };
 }
 
-function histogramOf({ durations }: Counts, { durationBuckets }: MetricsPoint): Histogram {
-  return { bounds: durationBuckets, counts: durations };
+/** The durations with the percentiles of the load: the load of a role counts them from its durations added up. */
+export function durationsLoad(durations: Histogram): Pick<OperationsLoad, "durations" | "p50" | "p95"> {
+  return { durations, p50: percentile(durations, 0.5), p95: percentile(durations, 0.95) };
 }
 
 /** The bucket where the rank of the quantile falls among the finished operations; `null` when none finished. */
@@ -233,6 +234,6 @@ function percentile({ bounds, counts }: Histogram, quantile: number): Percentile
 }
 
 /** The busiest first; equal ones by name, so the rows do not jump every second. */
-function byFrequency(a: OperationLoad, b: OperationLoad): number {
+export function byFrequency(a: OperationLoad, b: OperationLoad): number {
   return (b.operationsPerSecond ?? 0) - (a.operationsPerSecond ?? 0) || a.name.localeCompare(b.name);
 }

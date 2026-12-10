@@ -10,10 +10,14 @@ import {
 } from "@/entities/metrics/format-load";
 import type { InstanceLoad } from "@/entities/metrics/instance-load";
 
-/** The load of the whole instance over the period, one figure per term. */
-export function LoadFigures({ load }: { load: InstanceLoad }) {
+/**
+ * The load of the whole instance or role over the period, one figure per term. The load of a role leads with the number of its
+ * instances.
+ */
+export function LoadFigures({ load, instanceCount }: { load: InstanceLoad; instanceCount?: number }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-3">
+      {instanceCount !== undefined && <Figure term="Instances">{formatCount(instanceCount)}</Figure>}
       <Figure term="Operations/s">{formatRate(load.operationsPerSecond)}</Figure>
       <Figure term="Errors/s">{formatRate(load.errorsPerSecond)}</Figure>
       <Figure term="In flight">{formatCount(load.inFlight)}</Figure>

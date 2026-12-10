@@ -9,14 +9,20 @@ import {
   type WatchedMetrics,
 } from "@/entities/metrics/load-history";
 import type { InstanceMetrics, Metrics } from "@/protocol.gen";
-import { buildMetrics, buildOperation, durations, snapshotAtUptime } from "@/testing/build-metrics";
+import {
+  buildMetrics,
+  buildOperation,
+  buildWatchedMetrics,
+  durations,
+  snapshotAtUptime,
+} from "@/testing/build-metrics";
 
 function snapshot(metrics: Metrics): InstanceMetrics {
   return snapshotAtUptime("web-1:41", metrics);
 }
 
 function withHistory(...metrics: Metrics[]): WatchedMetrics {
-  return metrics.map(snapshot).reduce(appendWithHistory, NO_METRICS);
+  return buildWatchedMetrics("web-1:41", ...metrics);
 }
 
 function uptimes({ history }: WatchedMetrics): number[] {
@@ -54,7 +60,7 @@ describe("appendWithHistory", () => {
       }),
     );
 
-    const last = history.at(-1)?.durations;
+    const last = history.at(-1)?.load.durations;
     expect(last?.bounds).toHaveLength(17);
     expect(last?.counts).toEqual(durations({ 0: 1, 3: 3, 17: 1 }));
   });

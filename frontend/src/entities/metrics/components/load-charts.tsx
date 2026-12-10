@@ -9,7 +9,7 @@ import {
   formatPercentile,
   formatRate,
 } from "@/entities/metrics/format-load";
-import type { LoadPoint, Percentile } from "@/entities/metrics/instance-load";
+import type { TimedLoad, Percentile } from "@/entities/metrics/instance-load";
 
 const tickFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 
@@ -112,7 +112,7 @@ const CHARTS: readonly ChartSpec[] = [
 ];
 
 /** The charts of the load over the history, two in a row on a wide screen. */
-export function LoadCharts({ history }: { history: readonly LoadPoint[] }) {
+export function LoadCharts({ history }: { history: readonly TimedLoad[] }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {CHARTS.map((spec) => (

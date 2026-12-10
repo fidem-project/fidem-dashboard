@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink, type To } from "react-router";
 
-import { dependencyGraphPath, executionGraphPath, rolePath } from "@/config/paths";
+import { dependencyGraphPath, executionGraphPath, loadPath, rolePath } from "@/config/paths";
 import { useManifestLinks } from "@/entities/manifest/hooks/manifest-links";
 
 /** The views of the role, on the manifest of the current page. The link of the shown view is marked as the current page. */
@@ -18,6 +18,9 @@ export function RoleTabs() {
         </li>
         <li>
           <Tab to={{ pathname: dependencyGraphPath(role), search }}>DI graph</Tab>
+        </li>
+        <li>
+          <Tab to={{ pathname: loadPath(role), search }}>Load</Tab>
         </li>
       </ul>
     </nav>

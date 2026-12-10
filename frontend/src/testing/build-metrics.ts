@@ -1,3 +1,4 @@
+import { appendWithHistory, NO_METRICS, type WatchedMetrics } from "@/entities/metrics/load-history";
 import type { InstanceMetrics, Metrics, OperationMetrics } from "@/protocol.gen";
 
 /** The bounds of fidem: from 1 ms doubling up to 32.768 s, then 60 s. */
@@ -48,4 +49,9 @@ export function snapshotOf(instance: string, metrics: Metrics): InstanceMetrics 
 /** The notification of the instance, received at its `uptime` in seconds since the epoch: the time shows the uptime. */
 export function snapshotAtUptime(instance: string, metrics: Metrics): InstanceMetrics {
   return { instance, received_at: new Date(metrics.uptime * 1000).toISOString(), metrics };
+}
+
+/** The metrics a page with the window keeps of the snapshots, each received at its `uptime`. */
+export function buildWatchedMetrics(instance: string, ...metrics: Metrics[]): WatchedMetrics {
+  return metrics.map((item) => snapshotAtUptime(instance, item)).reduce(appendWithHistory, NO_METRICS);
 }

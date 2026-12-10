@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 
 import { NO_VALUE } from "@/entities/metrics/format-load";
-import type { InstanceTotals, LoadPoint } from "@/entities/metrics/instance-load";
+import type { InstanceTotals, TimedLoad } from "@/entities/metrics/instance-load";
 
 /** The height of the plot with its axes, the legend goes below. */
 const PLOT_HEIGHT = 180;
@@ -49,7 +49,7 @@ export interface ChartSpec {
  *
  * `spec` is drawn once, so it is a constant of a module.
  */
-export function LoadChart({ spec, history }: { spec: ChartSpec; history: readonly LoadPoint[] }) {
+export function LoadChart({ spec, history }: { spec: ChartSpec; history: readonly TimedLoad[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<uPlot | null>(null);
   // The legend formats the loads themselves, not the plotted numbers: a percentile above the last bound is not one.
@@ -86,7 +86,7 @@ export function LoadChart({ spec, history }: { spec: ChartSpec; history: readonl
   );
 }
 
-function chartData(spec: ChartSpec, history: readonly LoadPoint[]): uPlot.AlignedData {
+function chartData(spec: ChartSpec, history: readonly TimedLoad[]): uPlot.AlignedData {
   return [
     history.map(({ time }) => time),
     ...spec.series.map((series) => history.map(({ load }) => series.value(load))),
@@ -99,7 +99,7 @@ function chartData(spec: ChartSpec, history: readonly LoadPoint[]): uPlot.Aligne
  */
 function chartOptions(
   spec: ChartSpec,
-  historyRef: { readonly current: readonly LoadPoint[] },
+  historyRef: { readonly current: readonly TimedLoad[] },
   container: HTMLElement,
 ): uPlot.Options {
   const color = (property: `--${string}`) => () => getComputedStyle(container).getPropertyValue(property).trim();
@@ -155,7 +155,7 @@ function chartOptions(
  * The time and the values under the cursor, by the cursor of the hovered chart only: the charts with a common cursor
  * get it with no event of the mouse. Screen readers skip it, they read the figures.
  */
-function tooltip(spec: ChartSpec, pointAt: (idx: number) => LoadPoint | undefined): uPlot.Plugin {
+function tooltip(spec: ChartSpec, pointAt: (idx: number) => TimedLoad | undefined): uPlot.Plugin {
   const element = document.createElement("div");
   element.className =
     "bg-popover text-popover-foreground pointer-events-none absolute z-10 flex flex-col gap-1 rounded-md border px-3 py-2 text-xs whitespace-nowrap shadow-md";
@@ -180,14 +180,14 @@ function tooltip(spec: ChartSpec, pointAt: (idx: number) => LoadPoint | undefine
   };
 }
 
-function tooltipTime(point: LoadPoint): HTMLElement {
+function tooltipTime(point: TimedLoad): HTMLElement {
   const time = document.createElement("div");
   time.className = "text-muted-foreground";
   time.textContent = timeFormat.format(point.time * 1000);
   return time;
 }
 
-function tooltipRow(series: ChartSeries, point: LoadPoint): HTMLElement {
+function tooltipRow(series: ChartSeries, point: TimedLoad): HTMLElement {
   const row = document.createElement("div");
   row.className = "flex items-center gap-2";
   const swatch = document.createElement("span");

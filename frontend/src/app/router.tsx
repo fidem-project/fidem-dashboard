@@ -7,13 +7,15 @@ import { DependencyGraphRoute } from "@/app/routes/dependency-graph";
 import { ExecutionGraphRoute } from "@/app/routes/execution-graph";
 import { InstanceRoute } from "@/app/routes/instance";
 import { NotFound } from "@/app/routes/not-found";
-import { RoleLayout } from "@/app/routes/role";
+import { ManifestLayout, RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
+import { RoleLoadRoute } from "@/app/routes/role-load";
 import {
   DECLARATION_SEGMENTS,
   DEPENDENCY_GRAPH_SEGMENT,
   EXECUTION_GRAPH_SEGMENT,
   INSTANCE_PATH,
+  LOAD_SEGMENT,
   ROLE_PATH,
 } from "@/config/paths";
 
@@ -27,13 +29,20 @@ export const routes: RouteObject[] = [
         path: ROLE_PATH,
         element: <RoleLayout />,
         children: [
-          { index: true, element: <RoleCatalog /> },
-          { path: `${DECLARATION_SEGMENTS.command}/:name`, element: <DeclarationRoute kind="command" /> },
-          { path: `${DECLARATION_SEGMENTS.query}/:name`, element: <DeclarationRoute kind="query" /> },
-          { path: `${DECLARATION_SEGMENTS.event}/:name`, element: <DeclarationRoute kind="event" /> },
-          { path: `${DECLARATION_SEGMENTS.effect}/:name`, element: <DeclarationRoute kind="effect" /> },
-          { path: EXECUTION_GRAPH_SEGMENT, element: <ExecutionGraphRoute /> },
-          { path: DEPENDENCY_GRAPH_SEGMENT, element: <DependencyGraphRoute /> },
+          {
+            element: <ManifestLayout />,
+            children: [
+              { index: true, element: <RoleCatalog /> },
+              { path: `${DECLARATION_SEGMENTS.command}/:name`, element: <DeclarationRoute kind="command" /> },
+              { path: `${DECLARATION_SEGMENTS.query}/:name`, element: <DeclarationRoute kind="query" /> },
+              { path: `${DECLARATION_SEGMENTS.event}/:name`, element: <DeclarationRoute kind="event" /> },
+              { path: `${DECLARATION_SEGMENTS.effect}/:name`, element: <DeclarationRoute kind="effect" /> },
+              { path: EXECUTION_GRAPH_SEGMENT, element: <ExecutionGraphRoute /> },
+              { path: DEPENDENCY_GRAPH_SEGMENT, element: <DependencyGraphRoute /> },
+            ],
+          },
+          // The load belongs to the processes of the role, not to its code: it shows no manifest.
+          { path: LOAD_SEGMENT, element: <RoleLoadRoute /> },
         ],
       },
       // Not under the role layout: the page of an instance has no tabs and no manifest switcher.

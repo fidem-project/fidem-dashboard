@@ -7,15 +7,12 @@ import { useInstanceMetrics } from "@/entities/metrics/metrics-context";
 import { RegistryConnecting } from "@/entities/registry/components/registry-connecting";
 import { useRegistry } from "@/entities/registry/registry-context";
 import { findRole, instanceHash } from "@/entities/registry/registry-tree";
-import { InstanceHeading } from "@/features/instance-load/components/instance-heading";
-import { InstanceLoadView } from "@/features/instance-load/components/instance-load-view";
-import { InstanceStatus } from "@/features/instance-load/components/instance-status";
-import { useHasElapsed } from "@/features/instance-load/hooks/use-has-elapsed";
-import { useLastHash } from "@/features/instance-load/hooks/use-last-hash";
+import { InstanceHeading } from "@/features/load/components/instance-heading";
+import { LoadView } from "@/features/load/components/load-view";
+import { InstanceStatus } from "@/features/load/components/instance-status";
+import { useHasWaitedForLoad } from "@/features/load/hooks/use-has-waited-for-load";
+import { useLastHash } from "@/features/load/hooks/use-last-hash";
 import { useRoleRef } from "@/hooks/use-role-ref";
-
-/** An agent sends a snapshot every second: one that sends none this long after the page opens has no metrics. */
-const NO_LOAD_TIMEOUT_MS = 5_000;
 
 /**
  * The page of an instance: its load over the last seconds and over the history.
@@ -37,7 +34,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
   const hash = useLastHash(runningHash);
   const { series, history } = useInstanceMetrics(instanceId, { window: true });
   const load = instanceLoad(series);
-  const hasWaited = useHasElapsed(NO_LOAD_TIMEOUT_MS);
+  const hasWaited = useHasWaitedForLoad();
   const isConnected = runningHash !== undefined;
   return (
     <ManifestLinksContext value={{ role: roleRef, search: hash === null ? "" : manifestSearch(hash) }}>
@@ -48,7 +45,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
         ) : (
           <>
             <InstanceStatus isConnected={isConnected} reportsNoLoad={load === null && hasWaited} />
-            {load !== null && <InstanceLoadView load={load} history={history} hash={hash} />}
+            <LoadView load={load} history={history} hash={hash} />
             {load === null && isConnected && !hasWaited && (
               <p className="text-muted-foreground">Waiting for the load…</p>
             )}

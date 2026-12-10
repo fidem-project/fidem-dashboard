@@ -5,7 +5,7 @@ import { DeclarationLink } from "@/entities/manifest/components/declaration-link
 import { formatCount, formatPercentile, formatRate } from "@/entities/metrics/format-load";
 import type { OperationLoad } from "@/entities/metrics/instance-load";
 import { operationKey } from "@/entities/metrics/metrics-series";
-import { operationTarget } from "@/features/instance-load/utils/operation-target";
+import { operationTarget } from "@/features/load/utils/operation-target";
 import type { Manifest } from "@/protocol.gen";
 
 const KIND_LABELS = {

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Outlet, useLocation } from "react-router";
 
-import type { RoleOutletContext } from "@/app/routes/role-outlet";
+import { type RoleLayoutContext, type RoleOutletContext, useRoleLayout } from "@/app/routes/role-outlet";
 import type { RoleRef } from "@/config/paths";
 import { ManifestLinksContext } from "@/entities/manifest/hooks/manifest-links";
 import { useManifest } from "@/entities/manifest/manifest-context";
@@ -18,7 +18,7 @@ import { useRevealAnchor } from "@/hooks/use-reveal-anchor";
 import { useRoleRef } from "@/hooks/use-role-ref";
 
 /**
- * The layout of the pages of a role: picks the manifest, loads it and tells when its code no longer runs.
+ * The layout of the tabs of a role: the heading, the tabs and the manifest the pages show, pinned while the tabs change.
  *
  * The router keeps the layout mounted when only the role in the path changes, so the key starts each role afresh:
  * the pinned manifest belongs to one role.
@@ -38,21 +38,28 @@ function RolePage({ roleRef }: { roleRef: RoleRef }) {
       <div className="flex flex-col gap-6">
         <RoleHeading roleRef={roleRef} />
         <RoleTabs />
-        {snapshot === null ? (
-          <RegistryConnecting />
-        ) : (
-          <>
-            {role !== undefined && role.manifests.length > 1 && <ManifestSwitcher role={role} shownHash={hash} />}
-            <RoleStatus role={role} shownHash={hash} />
-            {hash !== null && (
-              <Suspense fallback={<p className="text-muted-foreground">Loading the manifest…</p>}>
-                <ManifestPages hash={hash} />
-              </Suspense>
-            )}
-          </>
-        )}
+        {snapshot === null ? <RegistryConnecting /> : <Outlet context={{ role, hash } satisfies RoleLayoutContext} />}
       </div>
     </ManifestLinksContext>
+  );
+}
+
+/**
+ * The layout of the pages of the role over its code: picks the manifest, loads it and tells when its code no longer
+ * runs. The load of the role belongs to its processes, not to its code, so it is not under this layout.
+ */
+export function ManifestLayout() {
+  const { role, hash } = useRoleLayout();
+  return (
+    <>
+      {role !== undefined && role.manifests.length > 1 && <ManifestSwitcher role={role} shownHash={hash} />}
+      <RoleStatus role={role} shownHash={hash} />
+      {hash !== null && (
+        <Suspense fallback={<p className="text-muted-foreground">Loading the manifest…</p>}>
+          <ManifestPages hash={hash} />
+        </Suspense>
+      )}
+    </>
   );
 }
 

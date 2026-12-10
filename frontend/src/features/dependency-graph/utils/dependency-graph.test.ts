@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { nodesThrough } from "@/components/graph/walk";
-import { buildDependencyGraph, buildEffectGraph } from "@/features/dependency-graph/utils/dependency-graph";
-import { getByName } from "@/testing/by-name";
+import { buildDependencyGraph } from "@/features/dependency-graph/utils/dependency-graph";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
-
-function shopEffect(name: string) {
-  return getByName(SHOP_MANIFEST.effects, name);
-}
 
 describe("buildDependencyGraph", () => {
   it("has every effect and every dependency, those nobody gets as well", () => {
@@ -40,34 +35,5 @@ describe("buildDependencyGraph", () => {
       expect(ids).toContain(`effect:${effect}`);
     }
     expect(ids).not.toContain("effect:get_order");
-  });
-});
-
-describe("buildEffectGraph", () => {
-  it("has the dependencies the effect gets through the factories and no other", () => {
-    const ids = buildEffectGraph(SHOP_MANIFEST, shopEffect("charge_card")).nodes.map((node) => node.id);
-
-    expect(ids.toSorted()).toEqual([
-      "dependency:effect",
-      "dependency:effect_id",
-      "dependency:examples.shop.infrastructure.Settings",
-      "dependency:payment_session",
-      "effect:charge_card",
-      "middleware:log_slow_effects",
-    ]);
-  });
-
-  it("links the middlewares to the effect dashed, in the order they run", () => {
-    const { links } = buildEffectGraph(SHOP_MANIFEST, shopEffect("charge_card"));
-
-    expect(links.filter((link) => link.dashed === true)).toEqual([
-      { source: "middleware:log_slow_effects", target: "effect:charge_card", dashed: true },
-    ]);
-  });
-
-  it("is the effect and its middlewares when it gets nothing", () => {
-    const graph = buildEffectGraph(SHOP_MANIFEST, shopEffect("fidem.now"));
-
-    expect(graph.nodes.map((node) => node.id)).toEqual(["middleware:log_slow_effects", "effect:fidem.now"]);
   });
 });

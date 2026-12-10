@@ -9,7 +9,6 @@ import { CommandPage, QueryPage } from "@/features/declaration/components/comman
 import { EffectPage } from "@/features/declaration/components/effect-page";
 import { EventPage } from "@/features/declaration/components/event-page";
 import { MissingDeclaration } from "@/features/declaration/components/missing-declaration";
-import { EffectGraph } from "@/features/dependency-graph/components/effect-graph";
 import { LocalExecutionGraph } from "@/features/execution-graph/components/local-execution-graph";
 import type { Manifest } from "@/protocol.gen";
 
@@ -49,15 +48,7 @@ function declarationPage(manifest: Manifest, kind: PagedDeclaration, name: strin
     }
     case "effect": {
       const effect = findByName(manifest.effects, name);
-      return (
-        effect && (
-          <EffectPage effect={effect} manifest={manifest}>
-            <HeadedSection title="Handler graph">
-              <EffectGraph manifest={manifest} effect={effect} />
-            </HeadedSection>
-          </EffectPage>
-        )
-      );
+      return effect && <EffectPage effect={effect} manifest={manifest} />;
     }
   }
 }

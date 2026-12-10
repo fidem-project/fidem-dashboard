@@ -38,7 +38,7 @@ export function isDimmed(graph: HTMLElement, label: string): boolean {
   return graphNode(graph, label).querySelector("[data-dimmed]")?.getAttribute("data-dimmed") === "true";
 }
 
-/** The links of the graph as screen readers name them: `a → b` passes a value, `b runs after a` is the order. */
+/** The links of the graph as screen readers name them: `a → b`. */
 export function graphLinks(graph: HTMLElement): string[] {
   return [...graph.querySelectorAll(".react-flow__edge")].map((edge) => edge.getAttribute("aria-label") ?? "");
 }

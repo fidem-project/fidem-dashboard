@@ -5,7 +5,7 @@ import { manifestSearch } from "@/config/paths";
 import { buildManifest, buildQuery } from "@/testing/build-manifest";
 import { WEB_PATH } from "@/testing/build-registry";
 import { SHOP_MANIFEST } from "@/testing/fixtures/shop-manifest";
-import { findLaidOutGraph, graphNode, isDimmed, nodeLabels } from "@/testing/graph";
+import { findLaidOutGraph, graphLinks, graphNode, isDimmed, nodeLabels } from "@/testing/graph";
 import { openRolePage } from "@/testing/render-app";
 
 const HASH = "2a9c71e04b6d3f58c0e1";
@@ -23,6 +23,14 @@ describe("DI graph", () => {
     expect(nodeLabels(graph)).toHaveLength(SHOP_MANIFEST.effects.length + SHOP_MANIFEST.dependencies.length);
     expect(graphNode(graph, "unit_of_work")).toHaveTextContent("dependency · transaction");
     expect(graphNode(graph, "charge_card")).toHaveTextContent("effect");
+  });
+
+  it("names to screen readers the arrows from the dependencies to those that get them", async () => {
+    const graph = await openGraph();
+
+    expect(graphLinks(graph)).toEqual(
+      expect.arrayContaining(["payment_session → charge_card", "store → unit_of_work"]),
+    );
   });
 
   it("marks the builtin dependencies", async () => {

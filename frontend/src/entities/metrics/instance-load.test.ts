@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { instanceLoad, loadHistory } from "@/entities/metrics/instance-load";
-import { appendToWindowSeries, type MetricsSeries } from "@/entities/metrics/metrics-series";
+import { instanceLoad } from "@/entities/metrics/instance-load";
+import { appendSnapshot, type MetricsSeries } from "@/entities/metrics/metrics-series";
 import type { Metrics } from "@/protocol.gen";
-import { buildMetrics, buildOperation, durations, snapshotOf } from "@/testing/build-metrics";
+import { buildMetrics, buildOperation, durations, snapshotAtUptime } from "@/testing/build-metrics";
 
 /** The series of the snapshots, each received at its `uptime` in seconds since the epoch. */
 function seriesOf(...metrics: Metrics[]): MetricsSeries {
-  return metrics
-    .map((item) => ({ ...snapshotOf("web-1:41", item), received_at: new Date(item.uptime * 1000).toISOString() }))
-    .reduce<MetricsSeries>(appendToWindowSeries, []);
+  return metrics.map((item) => snapshotAtUptime("web-1:41", item)).reduce<MetricsSeries>(appendSnapshot, []);
 }
 
 function loadOf(...metrics: Metrics[]) {
@@ -145,62 +143,5 @@ describe("instanceLoad", () => {
     );
 
     expect(load.operations.map(({ name }) => name)).toEqual(["deposit", "withdraw", "idle"]);
-  });
-});
-
-describe("loadHistory", () => {
-  it("has no points without snapshots", () => {
-    expect(loadHistory([])).toEqual([]);
-  });
-
-  it("gives the load at each point over the 10 seconds before it, at the time it was received", () => {
-    const history = loadHistory(
-      seriesOf(
-        buildMetrics(100, { full: true, operations: [buildOperation("transfer")] }),
-        buildMetrics(105, { operations: [buildOperation("transfer", { started: 10, succeeded: 10 })] }),
-        buildMetrics(110, { operations: [buildOperation("transfer", { started: 20, succeeded: 20 })] }),
-        buildMetrics(120, { operations: [buildOperation("transfer", { started: 60, succeeded: 60 })] }),
-      ),
-    );
-
-    expect(history.map(({ time }) => time)).toEqual([100, 105, 110, 120]);
-    // The first point has nothing to count from; then from 100, from 100 again and from 110.
-    expect(history.map(({ load }) => load.operationsPerSecond)).toEqual([null, 2, 2, 4]);
-  });
-
-  it("ends with the load of the series, without the operations one by one", () => {
-    const series = seriesOf(
-      buildMetrics(100, { full: true, operations: [buildOperation("transfer")], cpu_seconds: 1 }),
-      buildMetrics(104, { operations: [buildOperation("transfer", { started: 9, succeeded: 8 })], cpu_seconds: 3 }),
-    );
-
-    const last = loadHistory(series).at(-1)?.load;
-    expect(last).not.toHaveProperty("operations");
-    expect(instanceLoad(series)).toMatchObject(last ?? {});
-  });
-
-  it("takes the lag of each point from its own period, not from the newer points", () => {
-    const history = loadHistory(
-      seriesOf(
-        buildMetrics(100, { full: true }),
-        buildMetrics(105, { loop_lag_max: 0.05 }),
-        buildMetrics(110),
-        buildMetrics(125, { loop_lag_max: 0.01 }),
-      ),
-    );
-
-    expect(history.map(({ load }) => load.loopLagSeconds)).toEqual([0, 0.05, 0.05, 0.01]);
-  });
-
-  it("counts each point of the thinned part of the window over the point before it", () => {
-    const history = loadHistory(
-      seriesOf(
-        buildMetrics(0, { full: true, operations: [buildOperation("transfer")] }),
-        buildMetrics(10, { operations: [buildOperation("transfer", { started: 10, succeeded: 10 })] }),
-        buildMetrics(20, { operations: [buildOperation("transfer", { started: 30, succeeded: 30 })] }),
-      ),
-    );
-
-    expect(history.map(({ load }) => load.operationsPerSecond)).toEqual([null, 1, 2]);
   });
 });

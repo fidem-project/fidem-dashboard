@@ -6,9 +6,6 @@ import {
 } from "@/entities/metrics/metrics-series";
 import type { OperationMetrics } from "@/protocol.gen";
 
-/** The figures of the page average the load over this many seconds of `uptime`. */
-export const LOAD_PERIOD_SECONDS = 10;
-
 /**
  * A percentile known up to the bounds of the buckets: at most the bound of its bucket, or above the last bound when it
  * falls into the bucket `+Inf`.
@@ -16,6 +13,13 @@ export const LOAD_PERIOD_SECONDS = 10;
 export interface Percentile {
   readonly kind: "at-most" | "above";
   readonly seconds: number;
+}
+
+/** The finished operations by the buckets of their durations. */
+export interface Histogram {
+  /** The upper bounds of the buckets in seconds; the last bucket, `+Inf`, is above the last bound. */
+  readonly bounds: readonly number[];
+  readonly counts: readonly number[];
 }
 
 /** The load of some operations. A rate or a percentile is `null` when there is nothing to count it from. */
@@ -50,11 +54,15 @@ export interface InstanceLoad extends InstanceTotals {
   readonly operations: readonly OperationLoad[];
 }
 
-/** The load of the instance at a point of the series. */
+/** The load of the instance at a snapshot: a point of the history. */
 export interface LoadPoint {
   /** When the server received the snapshot of the point, in seconds since the epoch. */
   readonly time: number;
+  /** The history keeps its last minutes by the `uptime` of the snapshots. */
+  readonly uptime: number;
   readonly load: InstanceTotals;
+  /** The durations of all the operations over the period of the point: the percentiles of a role add them up. */
+  readonly durations: Histogram;
 }
 
 /** The counters an operation adds up over a period: the whole life of the agent at one point, or a difference. */
@@ -65,7 +73,7 @@ interface Counts {
   readonly durations: readonly number[];
 }
 
-/** The `LOAD_PERIOD_SECONDS` of the series that end at a point. */
+/** The `LOAD_PERIOD_SECONDS` of the series that end at its last point. */
 interface Period {
   readonly start: MetricsPoint;
   readonly end: MetricsPoint;
@@ -74,6 +82,8 @@ interface Period {
   /** The longest delay of the event loop over the period. */
   readonly loopLagSeconds: number;
   readonly operations: readonly (Pick<OperationLoad, "kind" | "name"> & { readonly counts: Counts })[];
+  /** The counts of all the operations together. */
+  readonly total: Counts;
 }
 
 /** The load at the last point of the series, `null` for an empty series. */
@@ -81,7 +91,7 @@ export function instanceLoad(series: MetricsSeries): InstanceLoad | null {
   if (series.length === 0) {
     return null;
   }
-  const period = periodAt(series, series.length - 1);
+  const period = lastPeriod(series);
   return {
     ...totalsOf(period),
     operations: period.operations
@@ -92,49 +102,55 @@ export function instanceLoad(series: MetricsSeries): InstanceLoad | null {
 
 /** The load of the whole instance at the last point of the series, `null` for an empty series: the figures alone. */
 export function instanceTotals(series: MetricsSeries): InstanceTotals | null {
-  return series.length === 0 ? null : totalsOf(periodAt(series, series.length - 1));
+  return series.length === 0 ? null : totalsOf(lastPeriod(series));
 }
 
 /**
- * The load of the whole instance at each point of the series, from the oldest. Only the last point needs the load of
- * each operation, so the history leaves it out.
+ * The load of the whole instance at the last point of a non-empty series: the history adds one with each snapshot.
+ * Only the table needs the load of each operation, so the point leaves it out.
  */
-export function loadHistory(series: MetricsSeries): readonly LoadPoint[] {
-  return series.map((point, index) => ({
-    time: Date.parse(point.receivedAt) / 1000,
-    load: totalsOf(periodAt(series, index)),
-  }));
+export function loadPoint(series: MetricsSeries): LoadPoint {
+  const period = lastPeriod(series);
+  const { end, total } = period;
+  return {
+    time: Date.parse(end.receivedAt) / 1000,
+    uptime: end.uptime,
+    load: totalsOf(period),
+    durations: histogramOf(total, end),
+  };
 }
 
-/** The `LOAD_PERIOD_SECONDS` of the series that end at the point. */
-function periodAt(series: MetricsSeries, endIndex: number): Period {
-  const end = series[endIndex];
+/** The `LOAD_PERIOD_SECONDS` of the series that end at its last point. */
+function lastPeriod(series: MetricsSeries): Period {
+  const end = series.at(-1);
   if (end === undefined) {
-    throw new Error(`The series has no point ${endIndex.toString()}`);
+    throw new Error("An empty series has no period");
   }
-  const startIndex = periodStartIndex(series, end.uptime, LOAD_PERIOD_SECONDS);
+  const startIndex = periodStartIndex(series, end.uptime);
   const start = series[startIndex] ?? end;
   const seconds = start === end ? null : end.uptime - start.uptime;
   // A point holds the longest delay since the previous one, so the first point of a period is not part of it.
-  const lagPoints = series.slice(seconds === null ? startIndex : startIndex + 1, endIndex + 1);
+  const lagPoints = series.slice(seconds === null ? startIndex : startIndex + 1);
+  const operations = [...end.operations.values()].map((operation) => ({
+    kind: operation.kind,
+    name: operation.name,
+    counts: periodCounts(operation, start),
+  }));
   return {
     start,
     end,
     seconds,
     loopLagSeconds: Math.max(...lagPoints.map((point) => point.loopLagMax)),
-    operations: [...end.operations.values()].map((operation) => ({
-      kind: operation.kind,
-      name: operation.name,
-      counts: periodCounts(operation, start),
-    })),
+    operations,
+    total: sumCounts(operations.map(({ counts }) => counts)),
   };
 }
 
 function totalsOf(period: Period): InstanceTotals {
-  const { start, end, seconds, operations } = period;
+  const { start, end, seconds, operations, total } = period;
   const eventHandlers = operations.filter(({ kind }) => kind === "event_handler");
   return {
-    ...load(sumCounts(operations.map(({ counts }) => counts)), period),
+    ...load(total, period),
     deliveriesInFlight: eventHandlers.reduce((sum, { counts }) => sum + counts.inFlight, 0),
     loopLagSeconds: period.loopLagSeconds,
     cpuPercent: seconds === null ? null : ((end.cpuSeconds - start.cpuSeconds) / seconds) * 100,
@@ -180,32 +196,36 @@ function sumCounts(counts: readonly Counts[]): Counts {
 }
 
 function load(counts: Counts, { seconds, end }: Period): OperationsLoad {
-  const buckets = end.durationBuckets;
+  const durations = histogramOf(counts, end);
   return {
     operationsPerSecond: seconds === null ? null : counts.finished / seconds,
     errorsPerSecond: seconds === null ? null : counts.failed / seconds,
     inFlight: counts.inFlight,
-    p50: percentile(counts.durations, buckets, 0.5),
-    p95: percentile(counts.durations, buckets, 0.95),
+    p50: percentile(durations, 0.5),
+    p95: percentile(durations, 0.95),
   };
 }
 
+function histogramOf({ durations }: Counts, { durationBuckets }: MetricsPoint): Histogram {
+  return { bounds: durationBuckets, counts: durations };
+}
+
 /** The bucket where the rank of the quantile falls among the finished operations; `null` when none finished. */
-function percentile(durations: readonly number[], buckets: readonly number[], quantile: number): Percentile | null {
-  const total = durations.reduce((sum, count) => sum + count, 0);
+function percentile({ bounds, counts }: Histogram, quantile: number): Percentile | null {
+  const total = counts.reduce((sum, count) => sum + count, 0);
   if (total === 0) {
     return null;
   }
   const rank = Math.ceil(quantile * total);
   let cumulative = 0;
-  for (const [index, count] of durations.entries()) {
+  for (const [index, count] of counts.entries()) {
     cumulative += count;
-    const bound = buckets[index];
+    const bound = bounds[index];
     if (cumulative >= rank && bound !== undefined) {
       return { kind: "at-most", seconds: bound };
     }
   }
-  const lastBound = buckets.at(-1);
+  const lastBound = bounds.at(-1);
   if (lastBound === undefined) {
     throw new Error("A snapshot has no duration buckets");
   }

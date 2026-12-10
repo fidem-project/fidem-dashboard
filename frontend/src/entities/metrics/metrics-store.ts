@@ -1,10 +1,10 @@
-import { LOAD_PERIOD_SECONDS } from "@/entities/metrics/instance-load";
 import {
-  appendSnapshot,
-  type MetricsSeries,
+  appendWithHistory,
+  appendWithoutHistory,
+  NO_METRICS,
   replaceWithWindow,
-  SERIES_SECONDS,
-} from "@/entities/metrics/metrics-series";
+  type WatchedMetrics,
+} from "@/entities/metrics/load-history";
 import { ConnectionClosedError, RpcError, type RpcClient } from "@/lib/rpc-client";
 import type { GetMetricsParams, InstanceMetrics, SubscribeParams } from "@/protocol.gen";
 
@@ -12,14 +12,12 @@ const METRICS = "metrics";
 /** The error of `get_metrics` for an instance the registry does not have: `INSTANCE_NOT_FOUND` of the server. */
 export const INSTANCE_NOT_FOUND = -32002;
 
-const EMPTY_SERIES: MetricsSeries = [];
-
 /** The params of `subscribe` and `unsubscribe` for the metrics of the instance. */
 export function metricsTopic(instance: string): SubscribeParams {
   return { topic: { kind: METRICS, instance } };
 }
 
-/** How the page watches an instance: with the window it gets the series of the window, without it only the figures. */
+/** How the page watches an instance: with the window it gets the history of the window, without it only the figures. */
 export interface WatchOptions {
   readonly window: boolean;
 }
@@ -27,7 +25,7 @@ export interface WatchOptions {
 /** A watched instance. Each `watch` makes a new one, so the answers of an earlier watch are told apart. */
 interface Watch {
   readonly window: boolean;
-  series: MetricsSeries;
+  metrics: WatchedMetrics;
   /**
    * The notifications since the window was requested, `null` once it came or the watch stopped. Each load makes a new
    * array, so a load knows whether its window is still awaited.
@@ -37,14 +35,14 @@ interface Watch {
 
 /**
  * The metrics of the watched instances for the whole app: subscribes to each of them on every connection, and for a
- * watch with the window requests the window too, then merges it and the notifications into the series.
+ * watch with the window requests the window too, then merges it and the notifications into the series and the history.
  *
- * A series with the window keeps the 15 minutes of the window. One without it keeps only the 10 seconds of the figures:
- * a page with the figures of a hundred instances would otherwise hold hundreds of megabytes.
+ * The series keeps only the full states of the last 10 seconds, and the history only the load at each snapshot: a full
+ * state holds every operation, so 15 minutes of them for each of a hundred instances would take hundreds of megabytes.
  *
  * One page watches an instance at a time: two pages with the metrics of one instance are never open together.
  *
- * `subscribe` and `getSeries` follow the contract of `useSyncExternalStore`: a series is replaced, never mutated.
+ * `subscribe` and `getMetrics` follow the contract of `useSyncExternalStore`: the metrics are replaced, never mutated.
  */
 export class MetricsStore {
   readonly #rpc: RpcClient;
@@ -66,7 +64,8 @@ export class MetricsStore {
       const watch = this.#watches.get(snapshot.instance);
       if (watch !== undefined) {
         watch.pending?.push(snapshot);
-        this.#update(watch, appendSnapshot(watch.series, snapshot, seriesSeconds(watch)));
+        const append = watch.window ? appendWithHistory : appendWithoutHistory;
+        this.#update(watch, append(watch.metrics, snapshot));
       }
     });
   }
@@ -79,7 +78,7 @@ export class MetricsStore {
     if (this.#watches.has(instance)) {
       throw new Error(`The metrics of ${instance} are watched already: one page watches an instance at a time`);
     }
-    const watch: Watch = { window, series: EMPTY_SERIES, pending: null };
+    const watch: Watch = { window, metrics: NO_METRICS, pending: null };
     this.#watches.set(instance, watch);
     void ignoringLostConnection(this.#load(instance, watch));
     return () => {
@@ -89,8 +88,8 @@ export class MetricsStore {
     };
   }
 
-  /** The full states of the watched instance from the oldest, empty until a snapshot comes. */
-  readonly getSeries = (instance: string): MetricsSeries => this.#watches.get(instance)?.series ?? EMPTY_SERIES;
+  /** The metrics of the watched instance, empty until a snapshot comes. */
+  readonly getMetrics = (instance: string): WatchedMetrics => this.#watches.get(instance)?.metrics ?? NO_METRICS;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -112,7 +111,7 @@ export class MetricsStore {
     // The watch stopped meanwhile, or another connection loads it again.
     if (watch.pending === pending) {
       watch.pending = null;
-      this.#update(watch, replaceWithWindow(watch.series, window, pending));
+      this.#update(watch, replaceWithWindow(watch.metrics, window, pending));
     }
   }
 
@@ -129,19 +128,15 @@ export class MetricsStore {
     }
   }
 
-  #update(watch: Watch, series: MetricsSeries): void {
-    if (series === watch.series) {
+  #update(watch: Watch, metrics: WatchedMetrics): void {
+    if (metrics === watch.metrics) {
       return;
     }
-    watch.series = series;
+    watch.metrics = metrics;
     for (const listener of this.#listeners) {
       listener();
     }
   }
-}
-
-function seriesSeconds(watch: Watch): number {
-  return watch.window ? SERIES_SECONDS : LOAD_PERIOD_SECONDS;
 }
 
 /** A lost connection is not an error: the next connection loads again, and the server drops its subscriptions. */

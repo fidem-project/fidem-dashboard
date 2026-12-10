@@ -3,18 +3,14 @@ import { Suspense } from "react";
 import { HeadedSection } from "@/components/headed-section";
 import { useManifest } from "@/entities/manifest/manifest-context";
 import { LoadCharts } from "@/entities/metrics/components/load-charts";
-import {
-  type InstanceLoad,
-  LOAD_PERIOD_SECONDS,
-  type LoadPoint,
-  type OperationLoad,
-} from "@/entities/metrics/instance-load";
-import { SERIES_SECONDS } from "@/entities/metrics/metrics-series";
+import type { InstanceLoad, LoadPoint, OperationLoad } from "@/entities/metrics/instance-load";
+import { HISTORY_SECONDS } from "@/entities/metrics/load-history";
+import { LOAD_PERIOD_SECONDS } from "@/entities/metrics/metrics-series";
 import { LoadFigures } from "@/features/instance-load/components/load-figures";
 import { OperationTable } from "@/features/instance-load/components/operation-table";
 
 const PERIOD_SECONDS = LOAD_PERIOD_SECONDS.toString();
-const SERIES_MINUTES = (SERIES_SECONDS / 60).toString();
+const HISTORY_MINUTES = (HISTORY_SECONDS / 60).toString();
 
 /**
  * The figures of the instance over the period, the charts over the history, then the operations over the period: the
@@ -36,7 +32,7 @@ export function InstanceLoadView({
       <HeadedSection title={`Last ${PERIOD_SECONDS} seconds`}>
         <LoadFigures load={load} />
       </HeadedSection>
-      <HeadedSection title={`Last ${SERIES_MINUTES} minutes`}>
+      <HeadedSection title={`Last ${HISTORY_MINUTES} minutes`}>
         <LoadCharts history={history} />
       </HeadedSection>
       <HeadedSection title={`Operations, last ${PERIOD_SECONDS} seconds`}>

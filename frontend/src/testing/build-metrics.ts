@@ -44,3 +44,8 @@ export function buildMetrics(uptime: number, fields: Partial<Omit<Metrics, "upti
 export function snapshotOf(instance: string, metrics: Metrics): InstanceMetrics {
   return { instance, received_at: "2026-12-09T10:00:00+00:00", metrics };
 }
+
+/** The notification of the instance, received at its `uptime` in seconds since the epoch: the time shows the uptime. */
+export function snapshotAtUptime(instance: string, metrics: Metrics): InstanceMetrics {
+  return { instance, received_at: new Date(metrics.uptime * 1000).toISOString(), metrics };
+}

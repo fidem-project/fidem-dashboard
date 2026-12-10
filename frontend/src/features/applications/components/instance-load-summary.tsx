@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * column of its own width, so the figures of the instances line up and the busiest one stands out.
  */
 export function InstanceLoadSummary({ instanceId }: { instanceId: string }) {
-  const load = instanceTotals(useInstanceMetrics(instanceId, { window: false }));
+  const load = instanceTotals(useInstanceMetrics(instanceId, { window: false }).series);
   return (
     <span className="ms-auto flex gap-x-3 tabular-nums">
       {/* The spaces keep the figures apart for a screen reader: the gap of the flexbox only shows them apart. */}

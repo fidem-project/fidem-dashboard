@@ -2,7 +2,7 @@ import { useParams } from "react-router";
 
 import { manifestSearch, type RoleRef } from "@/config/paths";
 import { ManifestLinksContext } from "@/entities/manifest/hooks/manifest-links";
-import { instanceLoad, loadHistory } from "@/entities/metrics/instance-load";
+import { instanceLoad } from "@/entities/metrics/instance-load";
 import { useInstanceMetrics } from "@/entities/metrics/metrics-context";
 import { RegistryConnecting } from "@/entities/registry/components/registry-connecting";
 import { useRegistry } from "@/entities/registry/registry-context";
@@ -35,7 +35,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
   const role = snapshot === null ? undefined : findRole(snapshot.registry, roleRef);
   const runningHash = role === undefined ? undefined : instanceHash(role, instanceId);
   const hash = useLastHash(runningHash);
-  const series = useInstanceMetrics(instanceId, { window: true });
+  const { series, history } = useInstanceMetrics(instanceId, { window: true });
   const load = instanceLoad(series);
   const hasWaited = useHasElapsed(NO_LOAD_TIMEOUT_MS);
   const isConnected = runningHash !== undefined;
@@ -48,7 +48,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
         ) : (
           <>
             <InstanceStatus isConnected={isConnected} reportsNoLoad={load === null && hasWaited} />
-            {load !== null && <InstanceLoadView load={load} history={loadHistory(series)} hash={hash} />}
+            {load !== null && <InstanceLoadView load={load} history={history} hash={hash} />}
             {load === null && isConnected && !hasWaited && (
               <p className="text-muted-foreground">Waiting for the load…</p>
             )}

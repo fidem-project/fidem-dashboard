@@ -35,7 +35,7 @@ function InstancePage({ roleRef, instanceId }: { roleRef: RoleRef; instanceId: s
   const role = snapshot === null ? undefined : findRole(snapshot.registry, roleRef);
   const runningHash = role === undefined ? undefined : instanceHash(role, instanceId);
   const hash = useLastHash(runningHash);
-  const series = useInstanceMetrics(instanceId);
+  const series = useInstanceMetrics(instanceId, { window: true });
   const load = instanceLoad(series);
   const hasWaited = useHasElapsed(NO_LOAD_TIMEOUT_MS);
   const isConnected = runningHash !== undefined;

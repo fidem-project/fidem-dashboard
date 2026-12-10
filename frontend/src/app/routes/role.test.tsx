@@ -84,11 +84,7 @@ describe("Role", () => {
       await server.sendManifest(CURRENT_HASH, CURRENT_MANIFEST);
 
       const manifests = screen.getByRole("navigation", { name: "Manifests" });
-      // The navigation suspends on the new manifest, and React resumes it only after an awaited `act`: user-event
-      // wraps each event in a synchronous one.
-      await act(async () => {
-        await user.click(within(manifests).getByRole("link", { name: /0aa17c93e5d2/ }));
-      });
+      await user.click(within(manifests).getByRole("link", { name: /0aa17c93e5d2/ }));
       await server.sendManifest(OTHER_HASH, OTHER_MANIFEST);
 
       expect(screen.getByRole("link", { name: "CloseWallet" })).toHaveAttribute(

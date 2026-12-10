@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { instanceLoad, loadHistory } from "@/entities/metrics/instance-load";
-import { appendSnapshot, type MetricsSeries } from "@/entities/metrics/metrics-series";
+import { appendToWindowSeries, type MetricsSeries } from "@/entities/metrics/metrics-series";
 import type { Metrics } from "@/protocol.gen";
 import { buildMetrics, buildOperation, durations, snapshotOf } from "@/testing/build-metrics";
 
@@ -9,7 +9,7 @@ import { buildMetrics, buildOperation, durations, snapshotOf } from "@/testing/b
 function seriesOf(...metrics: Metrics[]): MetricsSeries {
   return metrics
     .map((item) => ({ ...snapshotOf("web-1:41", item), received_at: new Date(item.uptime * 1000).toISOString() }))
-    .reduce(appendSnapshot, []);
+    .reduce<MetricsSeries>(appendToWindowSeries, []);
 }
 
 function loadOf(...metrics: Metrics[]) {

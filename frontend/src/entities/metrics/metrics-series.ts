@@ -1,6 +1,6 @@
 import type { InstanceMetrics, Metrics, OperationMetrics } from "@/protocol.gen";
 
-/** How far back the series goes in `uptime`: the window of the server. */
+/** How far back the series of a page with the window goes in `uptime`: the window of the server. */
 export const SERIES_SECONDS = 15 * 60;
 
 /**
@@ -20,7 +20,7 @@ export interface MetricsPoint {
   readonly memoryBytes: number | null;
 }
 
-/** The full states from the oldest, at most 15 minutes of `uptime`. */
+/** The full states from the oldest, over the `uptime` the page keeps. */
 export type MetricsSeries = readonly MetricsPoint[];
 
 /**
@@ -32,13 +32,18 @@ export function operationKey({ kind, name }: Pick<OperationMetrics, "kind" | "na
 }
 
 /**
- * The series with the snapshot of a notification at the end.
+ * The series with the snapshot of a notification at the end, kept from where the period of `seconds` ending at it
+ * starts: the load over the last `seconds` needs that point.
  *
  * A full snapshot with a smaller `uptime` comes from a restarted agent with the same ID, so it starts the series
  * afresh. Any other snapshot not newer than the last point is a repeat, and so is a partial one with nothing to merge
  * into.
  */
-export function appendSnapshot(series: MetricsSeries, { metrics, received_at }: InstanceMetrics): MetricsSeries {
+export function appendSnapshot(
+  series: MetricsSeries,
+  { metrics, received_at }: InstanceMetrics,
+  seconds: number,
+): MetricsSeries {
   const last = series.at(-1);
   if (metrics.full && (last === undefined || metrics.uptime < last.uptime)) {
     return [fullPoint(metrics, received_at)];
@@ -48,7 +53,18 @@ export function appendSnapshot(series: MetricsSeries, { metrics, received_at }: 
   }
   const point = metrics.full ? fullPoint(metrics, received_at) : mergedPoint(last, metrics, received_at);
   // The points are full states, so the older ones go without loss: the counters are cumulative.
-  return [...series.filter((kept) => kept.uptime >= point.uptime - SERIES_SECONDS), point];
+  return [...series.slice(periodStartIndex(series, point.uptime, seconds)), point];
+}
+
+/**
+ * Where the period of `seconds` ending at `endUptime` starts: at the last point at least `seconds` older than the end,
+ * otherwise at the first one. Points newer than the end never start its period.
+ */
+export function periodStartIndex(series: MetricsSeries, endUptime: number, seconds: number): number {
+  return Math.max(
+    0,
+    series.findLastIndex((point) => point.uptime <= endUptime - seconds),
+  );
 }
 
 /**
@@ -63,14 +79,22 @@ export function replaceWithWindow(
   window: readonly InstanceMetrics[],
   notifications: readonly InstanceMetrics[],
 ): MetricsSeries {
-  const windowSeries = window.reduce(appendSnapshot, []);
+  const windowSeries = window.reduce<MetricsSeries>(appendToWindowSeries, []);
   const lastWindowPoint = windowSeries.at(-1);
   if (lastWindowPoint === undefined) {
     return series;
   }
   return notifications
     .filter((notification) => notification.metrics.uptime > lastWindowPoint.uptime)
-    .reduce(appendSnapshot, windowSeries);
+    .reduce(appendToWindowSeries, windowSeries);
+}
+
+/**
+ * `appendSnapshot` for the series of a page with the window, as a reducer: `reduce` passes the index third, and
+ * `appendSnapshot` would take it for the seconds.
+ */
+export function appendToWindowSeries(series: MetricsSeries, snapshot: InstanceMetrics): MetricsSeries {
+  return appendSnapshot(series, snapshot, SERIES_SECONDS);
 }
 
 function fullPoint(metrics: Metrics, receivedAt: string): MetricsPoint {

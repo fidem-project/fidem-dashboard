@@ -1,4 +1,10 @@
-import { appendSnapshot, type MetricsSeries, replaceWithWindow } from "@/entities/metrics/metrics-series";
+import { LOAD_PERIOD_SECONDS } from "@/entities/metrics/instance-load";
+import {
+  appendSnapshot,
+  type MetricsSeries,
+  replaceWithWindow,
+  SERIES_SECONDS,
+} from "@/entities/metrics/metrics-series";
 import { ConnectionClosedError, RpcError, type RpcClient } from "@/lib/rpc-client";
 import type { GetMetricsParams, InstanceMetrics, SubscribeParams } from "@/protocol.gen";
 
@@ -13,8 +19,14 @@ export function metricsTopic(instance: string): SubscribeParams {
   return { topic: { kind: METRICS, instance } };
 }
 
+/** How the page watches an instance: with the window it gets the series of the window, without it only the figures. */
+export interface WatchOptions {
+  readonly window: boolean;
+}
+
 /** A watched instance. Each `watch` makes a new one, so the answers of an earlier watch are told apart. */
 interface Watch {
+  readonly window: boolean;
   series: MetricsSeries;
   /**
    * The notifications since the window was requested, `null` once it came or the watch stopped. Each load makes a new
@@ -24,8 +36,11 @@ interface Watch {
 }
 
 /**
- * The metrics of the watched instances for the whole app: subscribes to each of them and requests its window on every
- * connection, then merges the window and the notifications into the series.
+ * The metrics of the watched instances for the whole app: subscribes to each of them on every connection, and for a
+ * watch with the window requests the window too, then merges it and the notifications into the series.
+ *
+ * A series with the window keeps the 15 minutes of the window. One without it keeps only the 10 seconds of the figures:
+ * a page with the figures of a hundred instances would otherwise hold hundreds of megabytes.
  *
  * One page watches an instance at a time: two pages with the metrics of one instance are never open together.
  *
@@ -51,7 +66,7 @@ export class MetricsStore {
       const watch = this.#watches.get(snapshot.instance);
       if (watch !== undefined) {
         watch.pending?.push(snapshot);
-        this.#update(watch, appendSnapshot(watch.series, snapshot));
+        this.#update(watch, appendSnapshot(watch.series, snapshot, seriesSeconds(watch)));
       }
     });
   }
@@ -60,11 +75,11 @@ export class MetricsStore {
    * Subscribes to the metrics of the instance until the returned function stops watching it. Without a connection the
    * next one subscribes.
    */
-  watch(instance: string): () => void {
+  watch(instance: string, { window }: WatchOptions): () => void {
     if (this.#watches.has(instance)) {
       throw new Error(`The metrics of ${instance} are watched already: one page watches an instance at a time`);
     }
-    const watch: Watch = { series: EMPTY_SERIES, pending: null };
+    const watch: Watch = { window, series: EMPTY_SERIES, pending: null };
     this.#watches.set(instance, watch);
     void ignoringLostConnection(this.#load(instance, watch));
     return () => {
@@ -82,11 +97,17 @@ export class MetricsStore {
     return () => this.#listeners.delete(listener);
   };
 
-  /** Subscribes first, so no snapshot falls between the window and the notifications. */
+  /**
+   * Subscribes first, so no snapshot falls between the window and the notifications. Without the window the
+   * subscription alone fills the series: it sends the current state first.
+   */
   async #load(instance: string, watch: Watch): Promise<void> {
-    const pending: InstanceMetrics[] = [];
+    const pending: InstanceMetrics[] | null = watch.window ? [] : null;
     watch.pending = pending;
     await this.#rpc.request("subscribe", metricsTopic(instance));
+    if (pending === null) {
+      return;
+    }
     const window = await this.#requestWindow(instance);
     // The watch stopped meanwhile, or another connection loads it again.
     if (watch.pending === pending) {
@@ -117,6 +138,10 @@ export class MetricsStore {
       listener();
     }
   }
+}
+
+function seriesSeconds(watch: Watch): number {
+  return watch.window ? SERIES_SECONDS : LOAD_PERIOD_SECONDS;
 }
 
 /** A lost connection is not an error: the next connection loads again, and the server drops its subscriptions. */

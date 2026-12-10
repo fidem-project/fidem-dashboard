@@ -1,4 +1,9 @@
-import { type MetricsPoint, type MetricsSeries, operationKey } from "@/entities/metrics/metrics-series";
+import {
+  type MetricsPoint,
+  type MetricsSeries,
+  operationKey,
+  periodStartIndex,
+} from "@/entities/metrics/metrics-series";
 import type { OperationMetrics } from "@/protocol.gen";
 
 /** The figures of the page average the load over this many seconds of `uptime`. */
@@ -85,6 +90,11 @@ export function instanceLoad(series: MetricsSeries): InstanceLoad | null {
   };
 }
 
+/** The load of the whole instance at the last point of the series, `null` for an empty series: the figures alone. */
+export function instanceTotals(series: MetricsSeries): InstanceTotals | null {
+  return series.length === 0 ? null : totalsOf(periodAt(series, series.length - 1));
+}
+
 /**
  * The load of the whole instance at each point of the series, from the oldest. Only the last point needs the load of
  * each operation, so the history leaves it out.
@@ -96,17 +106,13 @@ export function loadHistory(series: MetricsSeries): readonly LoadPoint[] {
   }));
 }
 
-/** The period starts at the last point at least `LOAD_PERIOD_SECONDS` older than the end, otherwise at the first one. */
+/** The `LOAD_PERIOD_SECONDS` of the series that end at the point. */
 function periodAt(series: MetricsSeries, endIndex: number): Period {
   const end = series[endIndex];
   if (end === undefined) {
     throw new Error(`The series has no point ${endIndex.toString()}`);
   }
-  // The points after the end are newer than it, so they never start its period.
-  const startIndex = Math.max(
-    0,
-    series.findLastIndex((point) => point.uptime <= end.uptime - LOAD_PERIOD_SECONDS),
-  );
+  const startIndex = periodStartIndex(series, end.uptime, LOAD_PERIOD_SECONDS);
   const start = series[startIndex] ?? end;
   const seconds = start === end ? null : end.uptime - start.uptime;
   // A point holds the longest delay since the previous one, so the first point of a period is not part of it.

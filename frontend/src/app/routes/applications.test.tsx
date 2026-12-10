@@ -2,6 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { Application, RoleManifest } from "@/protocol.gen";
+import { buildMetrics, buildOperation, snapshotOf } from "@/testing/build-metrics";
 import { buildRoleManifest } from "@/testing/build-registry";
 import { renderApp } from "@/testing/render-app";
 
@@ -32,6 +33,15 @@ async function showRegistry(...applications: Application[]) {
   return app;
 }
 
+/** The row of the instance: its ID, how long ago it connected and its load. */
+function rowOf(instance: string): HTMLElement {
+  const row = screen.getByRole("link", { name: instance }).closest("li");
+  if (row === null) {
+    throw new Error(`The instance ${instance} has no row`);
+  }
+  return row;
+}
+
 describe("Applications", () => {
   describe("before the first snapshot", () => {
     it("shows that it connects", () => {
@@ -57,7 +67,7 @@ describe("Applications", () => {
       await showRegistry(buildWallets());
 
       expect(screen.getByText("2 instances")).toBeInTheDocument();
-      expect(screen.getByText("web-1:41").closest("li")).toHaveTextContent("connected 5 minutes ago");
+      expect(rowOf("web-1:41")).toHaveTextContent("connected 5 minutes ago");
     });
 
     it("links each instance to its page, in a group of a manifest too", async () => {
@@ -114,6 +124,99 @@ describe("Applications", () => {
       await showRegistry();
 
       expect(screen.getByText("No applications connected")).toBeInTheDocument();
+    });
+  });
+
+  describe("load", () => {
+    it("shows the load of each instance over the last 10 seconds, in a group of a manifest too", async () => {
+      const { server } = await showRegistry(
+        buildWallets({
+          web: [
+            buildRoleManifest("9f2c4e1a7b3d5f6071e2", ["web-1:41"]),
+            buildRoleManifest("0aa17c93e5d24b6f88c1", ["web-3:12"]),
+          ],
+        }),
+      );
+
+      await server.sendMetrics(
+        snapshotOf(
+          "web-3:12",
+          buildMetrics(100, {
+            full: true,
+            operations: [buildOperation("transfer", { started: 10, succeeded: 8, failed: 2 })],
+            cpu_seconds: 1,
+          }),
+        ),
+      );
+      await server.sendMetrics(
+        snapshotOf(
+          "web-3:12",
+          buildMetrics(110, {
+            operations: [buildOperation("transfer", { started: 30, succeeded: 22, failed: 6 })],
+            cpu_seconds: 5,
+          }),
+        ),
+      );
+
+      const row = rowOf("web-3:12");
+      expect(row).toHaveTextContent("1.8 ops/s");
+      expect(row).toHaveTextContent("0.4 err/s");
+      expect(row).toHaveTextContent("40% CPU");
+    });
+
+    it("shows dashes until the second snapshot", async () => {
+      const { server } = await showRegistry(buildWallets());
+      expect(rowOf("web-1:41")).toHaveTextContent("— ops/s — err/s — CPU");
+
+      await server.sendMetrics(snapshotOf("web-1:41", buildMetrics(100, { full: true })));
+
+      expect(rowOf("web-1:41")).toHaveTextContent("— ops/s — err/s — CPU");
+    });
+
+    it("subscribes to the metrics of every instance of the snapshot without requesting their windows", async () => {
+      const { server } = await showRegistry(buildWallets());
+
+      for (const instance of ["web-1:41", "web-2:57", "worker-1:63"]) {
+        // Fails unless the page subscribes to the metrics of the instance.
+        await server.acceptMetricsSubscription(instance);
+      }
+
+      expect(server.paramsOf("get_metrics")).toEqual([]);
+    });
+
+    it("unsubscribes from an instance gone from the snapshot", async () => {
+      const { server } = await showRegistry(buildWallets());
+
+      await server.sendRegistry({
+        applications: [buildWallets({ web: [buildRoleManifest("9f2c4e1a7b3d5f60", ["web-1:41"])] })],
+      });
+
+      expect(server.metricsSubscriptions).toEqual(["web-1:41", "worker-1:63"]);
+    });
+
+    it("unsubscribes when the user leaves the page, and the page of an instance requests its window", async () => {
+      const { user, server } = await showRegistry(buildWallets());
+
+      await user.click(screen.getByRole("link", { name: "web-1:41" }));
+      // Fails unless the page of the instance subscribes and requests the window.
+      await server.acceptMetrics("web-1:41", []);
+
+      expect(server.metricsSubscriptions).toEqual(["web-1:41"]);
+      expect(server.paramsOf("get_metrics")).toEqual([{ instance: "web-1:41" }]);
+    });
+
+    it("subscribes again on a new connection", async () => {
+      const { server } = await showRegistry(buildWallets());
+      server.dropConnection();
+
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      server.acceptConnection();
+      // Fails unless the page subscribes on the new connection.
+      await server.acceptMetricsSubscription("web-1:41");
+
+      expect(server.paramsOf("get_metrics")).toEqual([]);
     });
   });
 

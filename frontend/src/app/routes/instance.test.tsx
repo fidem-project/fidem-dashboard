@@ -323,8 +323,12 @@ describe("Instance", () => {
   it("unsubscribes when the user leaves the page", async () => {
     const { user, server } = await openInstance();
 
-    await user.click(screen.getByRole("link", { name: "Applications" }));
+    // To the catalog of the role, which watches no metrics, unlike Applications, which watches the instance itself.
+    const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
+    await user.click(within(breadcrumbs).getByRole("link", { name: "web" }));
+    await server.sendManifest(HASH, MANIFEST);
 
-    expect(server.paramsOf("unsubscribe")).toEqual([METRICS_TOPIC]);
+    expect(screen.getByRole("heading", { level: 1, name: "web" })).toBeInTheDocument();
+    expect(server.metricsSubscriptions).toEqual([]);
   });
 });

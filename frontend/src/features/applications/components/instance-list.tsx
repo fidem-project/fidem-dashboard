@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { instancePath, type RoleRef } from "@/config/paths";
 import { formatInstanceCount } from "@/entities/registry/instance-count";
+import { InstanceLoadSummary } from "@/features/applications/components/instance-load-summary";
 import { formatAge } from "@/features/applications/utils/instance-age";
 import type { Instance } from "@/protocol.gen";
 
@@ -25,6 +26,7 @@ export function InstanceList({
             {instance.id}
           </Link>
           <InstanceAge connectedAt={instance.connected_at} now={now} />
+          <InstanceLoadSummary instanceId={instance.id} />
         </li>
       ))}
     </ul>

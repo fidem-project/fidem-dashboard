@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { userEvent } from "@testing-library/user-event";
+import { type UserEvent, userEvent } from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 
 import { createApp } from "@/app/app";
@@ -7,16 +7,37 @@ import { routes } from "@/app/router";
 import { manifestSearch } from "@/config/paths";
 import { INSTANCE_NOT_FOUND, metricsTopic } from "@/entities/metrics/metrics-store";
 import { REGISTRY_TOPIC } from "@/entities/registry/registry-store";
-import type { ErrorObject, GetManifestParams, InstanceMetrics, Manifest, Registry } from "@/protocol.gen";
+import type {
+  ErrorObject,
+  GetManifestParams,
+  InstanceMetrics,
+  Manifest,
+  Registry,
+  SubscribeParams,
+} from "@/protocol.gen";
 import { registryOfWeb, runs, WEB_PATH } from "@/testing/build-registry";
 import { connectClient, type FakeSockets } from "@/testing/fake-socket";
 
 /** Renders the whole app at the path with a real client over fake sockets, which the returned server drives. */
 export function renderApp(path = "/") {
   const { client, sockets } = connectClient();
-  const user = userEvent.setup();
   render(createApp(client, createMemoryRouter(routes, { initialEntries: [path] })));
-  return { user, server: new FakeServer(sockets) };
+  return { user: withAwaitedClicks(userEvent.setup()), server: new FakeServer(sockets) };
+}
+
+/**
+ * user-event dispatches each event in a sync `act`, and React does not resume a navigation that suspends there: the
+ * page of a role whose manifest is still loading would never open. A click in an awaited `act` lets it resume.
+ */
+function withAwaitedClicks(user: UserEvent): UserEvent {
+  return {
+    ...user,
+    click: async (element) => {
+      await act(async () => {
+        await user.click(element);
+      });
+    },
+  };
 }
 
 /**
@@ -80,16 +101,24 @@ class FakeServer {
    * with the window, or with `INSTANCE_NOT_FOUND`.
    */
   async acceptMetrics(instance: string, window: readonly InstanceMetrics[] | "not-found"): Promise<void> {
+    await this.acceptMetricsSubscription(instance);
     await act(async () => {
-      await settle();
       const socket = this.#sockets.last;
-      socket.receive({ id: socket.lastRequest("subscribe", metricsTopic(instance)).id, result: null });
-      await settle();
       const answer =
         window === "not-found"
           ? { error: { code: INSTANCE_NOT_FOUND, message: "Instance not found" } }
           : { result: window };
       socket.receive({ id: socket.lastRequest("get_metrics", { instance }).id, ...answer });
+      await settle();
+    });
+  }
+
+  /** Answers the subscription to the metrics of the instance on the current socket. */
+  async acceptMetricsSubscription(instance: string): Promise<void> {
+    await act(async () => {
+      await settle();
+      const socket = this.#sockets.last;
+      socket.receive({ id: socket.lastRequest("subscribe", metricsTopic(instance)).id, result: null });
       await settle();
     });
   }
@@ -107,6 +136,29 @@ class FakeServer {
     return this.#sockets.all.flatMap((socket) =>
       socket.requests.filter((request) => request.method === method).map((request) => request.params),
     );
+  }
+
+  /**
+   * The instances whose metrics the app is subscribed to on the current socket, by ID: its requests replayed in order.
+   * A test reads the state, not the requests, so the extra mount of Strict Mode does not count.
+   */
+  get metricsSubscriptions(): string[] {
+    const instances = new Set<string>();
+    for (const { method, params } of this.#sockets.last.requests) {
+      if (method !== "subscribe" && method !== "unsubscribe") {
+        continue;
+      }
+      // The app sends `subscribe` and `unsubscribe` with `SubscribeParams`.
+      const { topic } = params as SubscribeParams;
+      if (topic.kind === "metrics") {
+        if (method === "subscribe") {
+          instances.add(topic.instance);
+        } else {
+          instances.delete(topic.instance);
+        }
+      }
+    }
+    return [...instances].sort();
   }
 
   /** The hashes of the manifests the app requested, on every connection in order. */

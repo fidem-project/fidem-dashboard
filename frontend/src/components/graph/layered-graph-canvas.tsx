@@ -168,15 +168,12 @@ function toFlowNode(node: GraphNode, current: boolean): GraphFlowNode {
   };
 }
 
-/** A link in words, for screen readers: a value passes from a node to another, or a node runs after another. */
-function describeLink({ source, target, dashed = false }: Link, labelOf: (id: string) => string): string {
-  return dashed ? `${labelOf(target)} runs after ${labelOf(source)}` : `${labelOf(source)} → ${labelOf(target)}`;
+/** A link in words, for screen readers. */
+function describeLink({ source, target }: Link, labelOf: (id: string) => string): string {
+  return `${labelOf(source)} → ${labelOf(target)}`;
 }
 
-function toFlowEdge(
-  { source, target, dashed = false }: Link,
-  { label, dimmed }: { label: string; dimmed: boolean },
-): Edge {
+function toFlowEdge({ source, target }: Link, { label, dimmed }: { label: string; dimmed: boolean }): Edge {
   return {
     id: linkId(source, target),
     source,
@@ -184,8 +181,6 @@ function toFlowEdge(
     ariaLabel: label,
     markerEnd: { type: MarkerType.ArrowClosed },
     className: cn("transition-opacity", dimmed && "opacity-20"),
-    // React Flow sizes the path of an edge with its own stylesheet, so the dashes go to the path the same way.
-    style: dashed ? { strokeDasharray: "6 4" } : undefined,
     selectable: false,
     focusable: false,
   };

@@ -34,6 +34,17 @@ function fact(term: string, container: HTMLElement = document.body): HTMLElement
   return value;
 }
 
+/** The steps of the run order of the handler with the label, each as its kind and label. */
+function runOrder(label: string, container: HTMLElement = document.body): string[] {
+  return within(runOrderList(label, container))
+    .getAllByRole("listitem")
+    .map((step) => [...step.querySelectorAll("p")].map((line) => line.textContent).join(" "));
+}
+
+function runOrderList(label: string, container: HTMLElement = document.body): HTMLElement {
+  return within(container).getByRole("list", { name: `Run order of ${label}` });
+}
+
 function catalogHref(anchor: string): string {
   return `${WEB_PATH}${MANIFEST_QUERY}#${anchor}`;
 }
@@ -63,13 +74,10 @@ const TRANSFER = buildCommand("transfer", {
 const WALLETS = buildManifest({
   commands: [TRANSFER],
   message_middlewares: [
-    { name: "audit", function: buildFunction("wallets.audit", { doc: "Logs the message.\n\nWith its id." }) },
+    { name: "audit", function: buildFunction("wallets.audit") },
     { name: "transfer.retry", function: buildFunction("wallets.retry") },
   ],
-  guards: [
-    buildGuard("current_session", { type: "wallets.Session" }),
-    buildGuard("current_user", { type: "wallets.User" }),
-  ],
+  guards: [buildGuard("current_session"), buildGuard("current_user")],
   inputs: [buildInput("access_token")],
   events: [
     buildEvent("transfer_made", {
@@ -105,7 +113,7 @@ describe("Command", () => {
     expect(within(result).getByText("No schema: Receipt is not serializable")).toBeInTheDocument();
   });
 
-  it("shows its handler with what the parameters get and the middlewares and guards that run, in order", async () => {
+  it("shows its handler with what the parameters get", async () => {
     await openPage("/commands/transfer", WALLETS);
 
     const handler = screen.getByRole("region", { name: "Handler" });
@@ -116,22 +124,40 @@ describe("Command", () => {
       catalogHref("guard-current_user"),
     );
     expect(within(fact("Arguments")).getByText("message")).not.toHaveAttribute("href");
+  });
 
-    const middlewares = within(fact("Middlewares")).getAllByRole("listitem");
-    expect(middlewares.map((item) => item.textContent)).toEqual(["audit Logs the message.", "transfer.retry"]);
-    expect(within(fact("Middlewares")).getByRole("link", { name: "transfer.retry" })).toHaveAttribute(
-      "href",
-      catalogHref("message-middleware-transfer.retry"),
-    );
-    const guards = within(fact("Guards")).getAllByRole("listitem");
-    expect(guards.map((item) => item.textContent)).toEqual([
-      "current_session wallets.Session",
-      "current_user wallets.User",
+  it("runs the inputs, the guards, the middlewares from the outer one and the handler, in order", async () => {
+    await openPage("/commands/transfer", WALLETS);
+
+    const handler = screen.getByRole("region", { name: "Handler" });
+    expect(within(handler).getByRole("heading", { name: "Run order" })).toBeInTheDocument();
+    expect(runOrder("transfer", handler)).toEqual([
+      "input access_token",
+      "guard current_session",
+      "guard current_user",
+      "message middleware audit",
+      "message middleware transfer.retry",
+      "handler transfer",
     ]);
-    expect(within(fact("Inputs")).getByRole("link", { name: "access_token" })).toHaveAttribute(
+  });
+
+  it("links the steps of the run order to the catalog, and not the handler, which is the page", async () => {
+    await openPage("/commands/transfer", WALLETS);
+
+    const steps = runOrderList("transfer");
+    expect(within(steps).getByRole("link", { name: "access_token" })).toHaveAttribute(
       "href",
       catalogHref("input-access_token"),
     );
+    expect(within(steps).getByRole("link", { name: "current_user" })).toHaveAttribute(
+      "href",
+      catalogHref("guard-current_user"),
+    );
+    expect(within(steps).getByRole("link", { name: "transfer.retry" })).toHaveAttribute(
+      "href",
+      catalogHref("message-middleware-transfer.retry"),
+    );
+    expect(within(steps).queryByRole("link", { name: "transfer" })).not.toBeInTheDocument();
   });
 
   it("links the events it publishes to their pages", async () => {
@@ -147,15 +173,16 @@ describe("Command", () => {
     await openPage("/commands/register", buildManifest({ commands: [buildCommand("register")] }));
 
     expect(screen.getByText("Function", { selector: "dt" })).toBeInTheDocument();
-    for (const term of ["Arguments", "Middlewares", "Guards", "Inputs", "Publishes"]) {
+    for (const term of ["Arguments", "Publishes"]) {
       expect(screen.queryByText(term, { selector: "dt" })).not.toBeInTheDocument();
     }
+    expect(runOrder("register")).toEqual(["handler register"]);
   });
 
   it("opens in the catalog the guard it links to", async () => {
     const { user } = await openPage("/commands/transfer", WALLETS);
 
-    await user.click(within(fact("Guards")).getByRole("link", { name: "current_session" }));
+    await user.click(within(runOrderList("transfer")).getByRole("link", { name: "current_session" }));
 
     expect(screen.queryByRole("heading", { level: 2, name: "Command transfer" })).not.toBeInTheDocument();
     expect(document.getElementById("guard-current_session")).toHaveAttribute("open");
@@ -177,7 +204,7 @@ describe("Query", () => {
 });
 
 describe("Event", () => {
-  it("shows its handlers with their middlewares and events, each at its anchor", async () => {
+  it("shows its handlers with what runs for them and their events, each at its anchor", async () => {
     await openPage("/events/transfer_made", WALLETS);
 
     expect(screen.getByRole("heading", { level: 2, name: "Event transfer_made" })).toBeInTheDocument();
@@ -188,7 +215,10 @@ describe("Event", () => {
     const notify = screen.getByRole("region", { name: "notify_recipient staged" });
     expect(notify).toHaveAttribute("id", "handler-notify_recipient");
     expect(within(notify).getByText("Emails the recipient.")).toBeInTheDocument();
-    expect(within(fact("Middlewares", notify)).getByRole("link", { name: "audit" })).toBeInTheDocument();
+    expect(runOrder("transfer_made.notify_recipient", notify)).toEqual([
+      "message middleware audit",
+      "handler transfer_made.notify_recipient",
+    ]);
     expect(within(notify).getByRole("link", { name: "recipient_notified" })).toHaveAttribute(
       "href",
       `${WEB_PATH}/events/recipient_notified${MANIFEST_QUERY}`,
@@ -220,7 +250,7 @@ describe("Event", () => {
 });
 
 describe("Effect", () => {
-  it("shows its category and links what its handler gets to the dependencies", async () => {
+  it("shows its category, links what its handler gets to the dependencies and tells what runs for it", async () => {
     await openPage(
       "/effects/send_email",
       buildManifest({
@@ -239,7 +269,7 @@ describe("Effect", () => {
             middlewares: ["timeout"],
           }),
         ],
-        effect_middlewares: [{ name: "timeout", function: buildFunction("wallets.timeout", { doc: "Gives up." }) }],
+        effect_middlewares: [{ name: "timeout", function: buildFunction("wallets.timeout") }],
         dependencies: [buildDependency("effect", { lifetime: "effect", factory: null }), buildDependency("mailer")],
       }),
     );
@@ -256,11 +286,21 @@ describe("Effect", () => {
       "href",
       catalogHref("dependency-effect"),
     );
-    expect(within(fact("Middlewares")).getByRole("listitem")).toHaveTextContent("timeout Gives up.");
-    expect(within(fact("Middlewares")).getByRole("link", { name: "timeout" })).toHaveAttribute(
+    expect(runOrder("the effect send_email")).toEqual([
+      "effect middleware timeout",
+      "dependency · application mailer",
+      "handler send_email",
+    ]);
+    const steps = runOrderList("the effect send_email");
+    expect(within(steps).getByRole("link", { name: "timeout" })).toHaveAttribute(
       "href",
       catalogHref("effect-middleware-timeout"),
     );
+    expect(within(steps).getByRole("link", { name: "mailer" })).toHaveAttribute(
+      "href",
+      catalogHref("dependency-mailer"),
+    );
+    expect(within(steps).queryByRole("link", { name: "send_email" })).not.toBeInTheDocument();
   });
 });
 

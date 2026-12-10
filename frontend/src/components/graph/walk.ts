@@ -14,7 +14,7 @@ export function reachableFrom(graph: AnyGraph, start: string): ReadonlySet<strin
 }
 
 /** The node and every node that leads to it, through cycles as well. */
-export function leadingTo(graph: AnyGraph, end: string): ReadonlySet<string> {
+function leadingTo(graph: AnyGraph, end: string): ReadonlySet<string> {
   return walk(targetsOf(graph.links.map(reverse)), end);
 }
 
@@ -29,7 +29,7 @@ export function pathsThrough<N extends { readonly id: string }>(graph: Graph<N>,
 }
 
 /** The nodes with the ids and the links between them. */
-export function subgraph<N extends { readonly id: string }>(graph: Graph<N>, ids: ReadonlySet<string>): Graph<N> {
+function subgraph<N extends { readonly id: string }>(graph: Graph<N>, ids: ReadonlySet<string>): Graph<N> {
   return {
     nodes: graph.nodes.filter((node) => ids.has(node.id)),
     links: graph.links.filter((link) => ids.has(link.source) && ids.has(link.target)),

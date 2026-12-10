@@ -1,8 +1,13 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect } from "vitest";
 
+import { loadLayeredGraph } from "@/components/graph/load-layered-graph";
+
 /** Finds the canvas of the graph with the label and waits until the graph is laid out and shown. */
 export async function findLaidOutGraph(label: string): Promise<HTMLElement> {
+  // The first graph of a test file waits for the chunk of the canvas, which on a slow machine takes longer than
+  // the second a query waits: the chunk is loaded first, so the query waits only for the render.
+  await loadLayeredGraph();
   const graph = await screen.findByRole("region", { name: label });
   await waitFor(() => {
     expect(graph).toHaveAttribute("aria-busy", "false");

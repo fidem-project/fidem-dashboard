@@ -1,9 +1,8 @@
 import { ConnectionClosedError, RpcError, type RpcClient } from "@/lib/rpc-client";
+import { MANIFEST_NOT_FOUND } from "@/lib/rpc-errors";
 import type { GetManifestParams, Manifest } from "@/protocol.gen";
 
 const GET_MANIFEST = "get_manifest";
-/** The error of `get_manifest` for a hash no instance has: `MANIFEST_NOT_FOUND` of the server. */
-export const MANIFEST_NOT_FOUND = -32001;
 
 /** The outcome of `get_manifest`: a page shows each of them, so none of them is thrown. */
 export type ManifestResult =

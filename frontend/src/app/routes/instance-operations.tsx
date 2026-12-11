@@ -17,7 +17,7 @@ export function InstanceOperationsRoute() {
         waiting="Waiting for operations…"
         silence="The instance reports no operations."
       />
-      {list !== null && <OperationsView list={list} hash={hash} isConnected={isConnected} />}
+      {list !== null && <OperationsView instanceId={instanceId} list={list} hash={hash} isConnected={isConnected} />}
     </>
   );
 }

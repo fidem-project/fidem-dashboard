@@ -27,6 +27,12 @@ export const INSTANCE_PATH = `${ROLE_PATH}/instances/:instance`;
 /** The path segment of the operations of an instance. */
 export const OPERATIONS_SEGMENT = "operations";
 
+/** The path of an operation under the instance: its number. */
+export const OPERATION_SEGMENT = `${OPERATIONS_SEGMENT}/:operation`;
+
+/** The query parameter of the connection of the agent the number of an operation belongs to. */
+export const CONNECTION_PARAM = "connection";
+
 /** The query parameter that picks one of the manifests of a role. */
 export const MANIFEST_PARAM = "manifest";
 
@@ -65,6 +71,12 @@ export function instancePath(role: RoleRef, instance: string): string {
 /** The tab of the operations of an instance. */
 export function instanceOperationsPath(role: RoleRef, instance: string): string {
   return generatePath(`${INSTANCE_PATH}/${OPERATIONS_SEGMENT}`, { ...role, instance });
+}
+
+/** The page of an operation of the connection of the instance. */
+export function operationPath(role: RoleRef, instance: string, connectedAt: string, id: number): string {
+  const path = generatePath(`${INSTANCE_PATH}/${OPERATION_SEGMENT}`, { ...role, instance, operation: id.toString() });
+  return `${path}?${new URLSearchParams({ [CONNECTION_PARAM]: connectedAt }).toString()}`;
 }
 
 /** The query of a role page that picks the manifest. */

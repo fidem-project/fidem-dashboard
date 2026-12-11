@@ -1,11 +1,18 @@
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { instanceOperationsPath, instancePath } from "@/config/paths";
+import { instanceOperationsPath, instancePath, operationPath } from "@/config/paths";
 import type { OperationSummary, Registry } from "@/protocol.gen";
 import { buildCommand, buildEvent, buildEventHandler, buildManifest, buildQuery } from "@/testing/build-manifest";
 import { buildMetrics, snapshotOf } from "@/testing/build-metrics";
-import { buildOperationSummary, operationsOf, runningOperation, STARTED_AT } from "@/testing/build-operations";
+import {
+  buildOperationSummary,
+  CONNECTED_AT,
+  operationsOf,
+  runningOperation,
+  freezeClock,
+  STARTED_AT,
+} from "@/testing/build-operations";
 import { buildRoleManifest, registryOfWeb } from "@/testing/build-registry";
 import { renderApp } from "@/testing/render-app";
 
@@ -56,18 +63,6 @@ function rows(): string[][] {
 /** The numbers of the rows of the list, from the top. */
 function shownIds(): string[] {
   return rows().map(([started]) => started?.split(" ")[0] ?? "");
-}
-
-/**
- * Freezes the clock of the browser at the seconds after `STARTED_AT`, and its intervals with it. The timeouts stay
- * real: the fake server awaits them.
- */
-function freezeClock(secondsAfterStart: number): void {
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-  vi.setSystemTime((STARTED_AT + secondsAfterStart) * 1000);
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
 }
 
 describe("Instance operations", () => {
@@ -160,6 +155,25 @@ describe("Instance operations", () => {
       );
       expect(screen.queryByRole("link", { name: "withdraw" })).not.toBeInTheDocument();
       expect(screen.getByText("withdraw")).toBeInTheDocument();
+    });
+
+    it("leads the number to the page of the operation, and back to the filtered list", async () => {
+      const { server, user, router } = await openList([runningOperation(1), buildOperationSummary(2)], {
+        search: "?status=running",
+      });
+      const link = screen.getByRole("link", { name: /^#1 / });
+      expect(link).toHaveAttribute("href", operationPath(ROLE, INSTANCE, CONNECTED_AT, 1));
+
+      await user.click(link);
+      expect(screen.getByRole("heading", { name: "Operation #1" })).toBeInTheDocument();
+
+      await act(async () => {
+        await router.navigate(-1);
+      });
+      await server.acceptOperationsSubscription(INSTANCE);
+      await server.sendOperations(operationsOf(INSTANCE, [runningOperation(1), buildOperationSummary(2)]));
+      expect(router.state.location.search).toBe("?status=running");
+      expect(shownIds()).toEqual(["#1"]);
     });
 
     it("shows the names as text until the manifest loads", async () => {

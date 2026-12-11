@@ -1,10 +1,16 @@
 import { cn } from "cn";
+import { Link } from "react-router";
 
 import { HeaderCell, NumberCell } from "@/components/table-cells";
 import { OperationName } from "@/entities/manifest/components/operation-name";
 import { OPERATION_KIND_LABELS } from "@/entities/manifest/utils/operation-kind";
 import { NO_VALUE } from "@/entities/metrics/format-load";
-import { formatOperationDuration, formatStartTime, startDate } from "@/features/operations/utils/format-operation";
+import {
+  formatOperationDuration,
+  formatStartTime,
+  formatStepCount,
+  startDate,
+} from "@/features/operations/utils/format-operation";
 import { useNow } from "@/hooks/use-now";
 import type { Manifest, OperationSummary } from "@/protocol.gen";
 
@@ -17,10 +23,13 @@ const TICK_MS = 1_000;
  */
 export function OperationTable({
   operations,
+  operationPath,
   manifest,
   isConnected,
 }: {
   operations: readonly OperationSummary[];
+  /** The page of the operation with the number. */
+  operationPath: (id: number) => string;
   manifest: Manifest | null;
   /** A running operation of an instance that is gone will not finish: its duration is unknown. */
   isConnected: boolean;
@@ -44,7 +53,13 @@ export function OperationTable({
         </thead>
         <tbody>
           {operations.map((operation) => (
-            <OperationRow key={operation.id} operation={operation} manifest={manifest} isConnected={isConnected} />
+            <OperationRow
+              key={operation.id}
+              operation={operation}
+              path={operationPath(operation.id)}
+              manifest={manifest}
+              isConnected={isConnected}
+            />
           ))}
         </tbody>
       </table>
@@ -54,10 +69,12 @@ export function OperationTable({
 
 function OperationRow({
   operation,
+  path,
   manifest,
   isConnected,
 }: {
   operation: OperationSummary;
+  path: string;
   manifest: Manifest | null;
   isConnected: boolean;
 }) {
@@ -65,10 +82,12 @@ function OperationRow({
   return (
     <tr className="border-b align-baseline last:border-b-0">
       <th scope="row" className="py-2 pe-4 text-start font-normal whitespace-nowrap tabular-nums">
-        #{operation.id}{" "}
-        <time dateTime={startedAt.toISOString()} title={startedAt.toLocaleString()} className="text-muted-foreground">
-          {formatStartTime(startedAt)}
-        </time>
+        <Link to={path} className="underline underline-offset-4">
+          #{operation.id}{" "}
+          <time dateTime={startedAt.toISOString()} title={startedAt.toLocaleString()} className="text-muted-foreground">
+            {formatStartTime(startedAt)}
+          </time>
+        </Link>
       </th>
       <td className="text-muted-foreground py-2 pe-4 whitespace-nowrap">{OPERATION_KIND_LABELS[operation.kind]}</td>
       <td className="py-2 pe-4">
@@ -108,5 +127,5 @@ function formatSteps({ status, steps, dropped_steps: droppedSteps }: OperationSu
   if (status === "running") {
     return NO_VALUE;
   }
-  return droppedSteps > 0 ? `${steps.toString()} +${droppedSteps.toString()} dropped` : steps.toString();
+  return formatStepCount(steps, droppedSteps);
 }

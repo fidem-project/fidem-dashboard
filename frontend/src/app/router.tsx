@@ -5,10 +5,11 @@ import { Applications } from "@/app/routes/applications";
 import { DeclarationRoute } from "@/app/routes/declaration";
 import { DependencyGraphRoute } from "@/app/routes/dependency-graph";
 import { ExecutionGraphRoute } from "@/app/routes/execution-graph";
-import { InstanceLayout } from "@/app/routes/instance";
+import { InstanceRoute, InstanceTabsLayout } from "@/app/routes/instance";
 import { InstanceLoadRoute } from "@/app/routes/instance-load";
 import { InstanceOperationsRoute } from "@/app/routes/instance-operations";
 import { NotFound } from "@/app/routes/not-found";
+import { OperationRoute } from "@/app/routes/operation";
 import { ManifestLayout, RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
 import { RoleLoadRoute } from "@/app/routes/role-load";
@@ -18,6 +19,7 @@ import {
   EXECUTION_GRAPH_SEGMENT,
   INSTANCE_PATH,
   LOAD_SEGMENT,
+  OPERATION_SEGMENT,
   OPERATIONS_SEGMENT,
   ROLE_PATH,
 } from "@/config/paths";
@@ -51,10 +53,17 @@ export const routes: RouteObject[] = [
       // Not under the role layout: the page of an instance has tabs of its own and no manifest switcher.
       {
         path: INSTANCE_PATH,
-        element: <InstanceLayout />,
+        element: <InstanceRoute />,
         children: [
-          { index: true, element: <InstanceLoadRoute /> },
-          { path: OPERATIONS_SEGMENT, element: <InstanceOperationsRoute /> },
+          {
+            element: <InstanceTabsLayout />,
+            children: [
+              { index: true, element: <InstanceLoadRoute /> },
+              { path: OPERATIONS_SEGMENT, element: <InstanceOperationsRoute /> },
+            ],
+          },
+          // Not under the tabs: the page of an operation is headed by the operation.
+          { path: OPERATION_SEGMENT, element: <OperationRoute /> },
         ],
       },
       { path: "*", element: <NotFound /> },

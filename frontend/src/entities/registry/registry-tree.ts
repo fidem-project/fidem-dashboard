@@ -1,5 +1,5 @@
 import type { RoleRef } from "@/config/paths";
-import type { Registry, Role } from "@/protocol.gen";
+import type { Instance, Registry, Role } from "@/protocol.gen";
 
 /** The role in the snapshot, `undefined` when no instance of it is connected. */
 export function findRole(registry: Registry, { app, version, role }: RoleRef): Role | undefined {
@@ -27,7 +27,13 @@ export function* runningHashes(registry: Registry): Generator<string> {
   }
 }
 
-/** The hash of the manifest the instance runs, `undefined` when the instance is not connected in the role. */
-export function instanceHash(role: Role, instanceId: string): string | undefined {
-  return role.manifests.find((manifest) => manifest.instances.some((instance) => instance.id === instanceId))?.hash;
+/** The instance with the hash of the manifest it runs, `undefined` when the instance is not connected in the role. */
+export function findInstance(role: Role, instanceId: string): { instance: Instance; hash: string } | undefined {
+  for (const { hash, instances } of role.manifests) {
+    const instance = instances.find(({ id }) => id === instanceId);
+    if (instance !== undefined) {
+      return { instance, hash };
+    }
+  }
+  return undefined;
 }

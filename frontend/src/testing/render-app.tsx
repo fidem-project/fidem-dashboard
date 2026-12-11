@@ -5,19 +5,21 @@ import { createMemoryRouter } from "react-router";
 import { createApp } from "@/app/app";
 import { routes } from "@/app/router";
 import { manifestSearch } from "@/config/paths";
-import { INSTANCE_NOT_FOUND, metricsTopic } from "@/entities/metrics/metrics-store";
-import { operationsTopic } from "@/entities/operations/operations-store";
+import { metricsTopic } from "@/entities/metrics/metrics-store";
+import { type OperationRef, operationsTopic, operationTopic } from "@/entities/operations/operations-store";
 import { REGISTRY_TOPIC } from "@/entities/registry/registry-store";
 import type {
   ErrorObject,
   GetManifestParams,
   InstanceMetrics,
+  InstanceOperation,
   InstanceOperations,
   Manifest,
   Registry,
   SubscribeParams,
 } from "@/protocol.gen";
 import { registryOfWeb, runs, WEB_PATH } from "@/testing/build-registry";
+import { INSTANCE_NOT_FOUND } from "@/lib/rpc-errors";
 import { connectClient, type FakeSockets } from "@/testing/fake-socket";
 
 /** Renders the whole app at the path with a real client over fake sockets, which the returned server drives. */
@@ -133,6 +135,36 @@ class FakeServer {
     await this.#notify("operations", notification);
   }
 
+  /** Answers the subscription to the operation on the current socket. */
+  async acceptOperationSubscription(ref: OperationRef): Promise<void> {
+    await this.#acceptSubscription(operationTopic(ref));
+  }
+
+  /** Fails the subscription to the operation on the current socket. */
+  async failOperationSubscription(ref: OperationRef, error: ErrorObject): Promise<void> {
+    await this.#answerSubscription(operationTopic(ref), { error });
+  }
+
+  /** Sends a notification of one operation. */
+  async sendOperation(notification: InstanceOperation): Promise<void> {
+    await this.#notify("operation", notification);
+  }
+
+  /**
+   * How many subscriptions to the operation the current socket holds: its `subscribe` requests less its `unsubscribe`
+   * ones, so the extra mount of Strict Mode does not count and a repeated `subscribe` does.
+   */
+  operationSubscriptionCount(ref: OperationRef): number {
+    const params = JSON.stringify(operationTopic(ref));
+    let count = 0;
+    for (const request of this.#sockets.last.requests) {
+      if (JSON.stringify(request.params) === params) {
+        count += request.method === "subscribe" ? 1 : -1;
+      }
+    }
+    return count;
+  }
+
   /** The params of the requests of the method, on every connection in order. */
   paramsOf(method: string): unknown[] {
     return this.#sockets.all.flatMap((socket) =>
@@ -176,10 +208,14 @@ class FakeServer {
 
   /** Answers the subscription to the topic on the current socket, once the app has sent it. */
   async #acceptSubscription(params: SubscribeParams): Promise<void> {
+    await this.#answerSubscription(params, { result: null });
+  }
+
+  async #answerSubscription(params: SubscribeParams, answer: object): Promise<void> {
     await act(async () => {
       await settle();
       const socket = this.#sockets.last;
-      socket.receive({ id: socket.lastRequest("subscribe", params).id, result: null });
+      socket.receive({ id: socket.lastRequest("subscribe", params).id, ...answer });
       await settle();
     });
   }

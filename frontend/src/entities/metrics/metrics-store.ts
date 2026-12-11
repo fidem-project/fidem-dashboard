@@ -6,11 +6,10 @@ import {
   type WatchedMetrics,
 } from "@/entities/metrics/load-history";
 import { ignoringLostConnection, RpcError, type RpcClient } from "@/lib/rpc-client";
+import { INSTANCE_NOT_FOUND } from "@/lib/rpc-errors";
 import type { GetMetricsParams, InstanceMetrics, SubscribeParams } from "@/protocol.gen";
 
 const METRICS = "metrics";
-/** The error of `get_metrics` for an instance the registry does not have: `INSTANCE_NOT_FOUND` of the server. */
-export const INSTANCE_NOT_FOUND = -32002;
 
 /** The params of `subscribe` and `unsubscribe` for the metrics of the instance. */
 export function metricsTopic(instance: string): SubscribeParams {

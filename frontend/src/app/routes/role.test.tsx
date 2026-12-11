@@ -1,7 +1,7 @@
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { MANIFEST_NOT_FOUND } from "@/entities/manifest/manifest-cache";
+import { MANIFEST_NOT_FOUND } from "@/lib/rpc-errors";
 import type { Registry } from "@/protocol.gen";
 import {
   buildCommand,

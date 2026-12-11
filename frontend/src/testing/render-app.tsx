@@ -6,11 +6,13 @@ import { createApp } from "@/app/app";
 import { routes } from "@/app/router";
 import { manifestSearch } from "@/config/paths";
 import { INSTANCE_NOT_FOUND, metricsTopic } from "@/entities/metrics/metrics-store";
+import { operationsTopic } from "@/entities/operations/operations-store";
 import { REGISTRY_TOPIC } from "@/entities/registry/registry-store";
 import type {
   ErrorObject,
   GetManifestParams,
   InstanceMetrics,
+  InstanceOperations,
   Manifest,
   Registry,
   SubscribeParams,
@@ -21,8 +23,9 @@ import { connectClient, type FakeSockets } from "@/testing/fake-socket";
 /** Renders the whole app at the path with a real client over fake sockets, which the returned server drives. */
 export function renderApp(path = "/") {
   const { client, sockets } = connectClient();
-  render(createApp(client, createMemoryRouter(routes, { initialEntries: [path] })));
-  return { user: withAwaitedClicks(userEvent.setup()), server: new FakeServer(sockets) };
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(createApp(client, router));
+  return { user: withAwaitedClicks(userEvent.setup()), server: new FakeServer(sockets), router };
 }
 
 /**
@@ -54,7 +57,7 @@ export async function openRolePage(page: string, hash: string, manifest: Manifes
 
 /**
  * The server side of the fake sockets: opens connections, answers the subscriptions and the requests of manifests and
- * metrics.
+ * metrics, sends notifications.
  */
 class FakeServer {
   readonly #sockets: FakeSockets;
@@ -75,10 +78,7 @@ class FakeServer {
 
   /** Awaits `act`: a page of a role suspends on the manifest of the snapshot. */
   async sendRegistry(registry: Registry): Promise<void> {
-    await act(async () => {
-      this.#sockets.last.receive({ method: "registry", params: registry });
-      await settle();
-    });
+    await this.#notify("registry", registry);
   }
 
   dropConnection(): void {
@@ -115,20 +115,22 @@ class FakeServer {
 
   /** Answers the subscription to the metrics of the instance on the current socket. */
   async acceptMetricsSubscription(instance: string): Promise<void> {
-    await act(async () => {
-      await settle();
-      const socket = this.#sockets.last;
-      socket.receive({ id: socket.lastRequest("subscribe", metricsTopic(instance)).id, result: null });
-      await settle();
-    });
+    await this.#acceptSubscription(metricsTopic(instance));
   }
 
   /** Awaits `act`: the page of an instance suspends on the manifest of the instance once it has a load to show. */
   async sendMetrics(snapshot: InstanceMetrics): Promise<void> {
-    await act(async () => {
-      this.#sockets.last.receive({ method: "metrics", params: snapshot });
-      await settle();
-    });
+    await this.#notify("metrics", snapshot);
+  }
+
+  /** Answers the subscription to the operations of the instance on the current socket. */
+  async acceptOperationsSubscription(instance: string): Promise<void> {
+    await this.#acceptSubscription(operationsTopic(instance));
+  }
+
+  /** Awaits `act`: the tab of the operations suspends on the manifest of the instance once it has a list to show. */
+  async sendOperations(notification: InstanceOperations): Promise<void> {
+    await this.#notify("operations", notification);
   }
 
   /** The params of the requests of the method, on every connection in order. */
@@ -143,22 +145,12 @@ class FakeServer {
    * A test reads the state, not the requests, so the extra mount of Strict Mode does not count.
    */
   get metricsSubscriptions(): string[] {
-    const instances = new Set<string>();
-    for (const { method, params } of this.#sockets.last.requests) {
-      if (method !== "subscribe" && method !== "unsubscribe") {
-        continue;
-      }
-      // The app sends `subscribe` and `unsubscribe` with `SubscribeParams`.
-      const { topic } = params as SubscribeParams;
-      if (topic.kind === "metrics") {
-        if (method === "subscribe") {
-          instances.add(topic.instance);
-        } else {
-          instances.delete(topic.instance);
-        }
-      }
-    }
-    return [...instances].sort();
+    return this.#instanceSubscriptions("metrics");
+  }
+
+  /** The instances whose operations the app is subscribed to on the current socket, as `metricsSubscriptions`. */
+  get operationsSubscriptions(): string[] {
+    return this.#instanceSubscriptions("operations");
   }
 
   /** The hashes of the manifests the app requested, on every connection in order. */
@@ -180,6 +172,42 @@ class FakeServer {
       socket.receive({ id: socket.lastRequest("get_manifest", { hash } satisfies GetManifestParams).id, ...answer });
       await settle();
     });
+  }
+
+  /** Answers the subscription to the topic on the current socket, once the app has sent it. */
+  async #acceptSubscription(params: SubscribeParams): Promise<void> {
+    await act(async () => {
+      await settle();
+      const socket = this.#sockets.last;
+      socket.receive({ id: socket.lastRequest("subscribe", params).id, result: null });
+      await settle();
+    });
+  }
+
+  async #notify(method: string, params: unknown): Promise<void> {
+    await act(async () => {
+      this.#sockets.last.receive({ method, params });
+      await settle();
+    });
+  }
+
+  #instanceSubscriptions(kind: "metrics" | "operations"): string[] {
+    const instances = new Set<string>();
+    for (const { method, params } of this.#sockets.last.requests) {
+      if (method !== "subscribe" && method !== "unsubscribe") {
+        continue;
+      }
+      // The app sends `subscribe` and `unsubscribe` with `SubscribeParams`.
+      const { topic } = params as SubscribeParams;
+      if (topic.kind === kind && "instance" in topic) {
+        if (method === "subscribe") {
+          instances.add(topic.instance);
+        } else {
+          instances.delete(topic.instance);
+        }
+      }
+    }
+    return [...instances].sort();
   }
 
   #openAndAnswerSubscription(answer: object): void {

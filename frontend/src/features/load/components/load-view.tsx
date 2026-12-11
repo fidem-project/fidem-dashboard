@@ -1,7 +1,5 @@
-import { Suspense } from "react";
-
 import { HeadedSection } from "@/components/headed-section";
-import { useManifest } from "@/entities/manifest/manifest-context";
+import { WithManifest } from "@/entities/manifest/components/with-manifest";
 import { LoadCharts } from "@/entities/metrics/components/load-charts";
 import type { InstanceLoad, OperationLoad, TimedLoad } from "@/entities/metrics/instance-load";
 import { HISTORY_SECONDS } from "@/entities/metrics/load-history";
@@ -53,19 +51,9 @@ export function LoadView({
 }
 
 function LinkedOperationTable({ operations, hash }: { operations: readonly OperationLoad[]; hash: string | null }) {
-  const unlinkedTable = <OperationTable operations={operations} manifest={null} />;
-  if (hash === null) {
-    return unlinkedTable;
-  }
   return (
-    <Suspense fallback={unlinkedTable}>
-      <ManifestOperationTable operations={operations} hash={hash} />
-    </Suspense>
+    <WithManifest hash={hash}>
+      {(manifest) => <OperationTable operations={operations} manifest={manifest} />}
+    </WithManifest>
   );
-}
-
-/** Suspends until the manifest loads. A manifest the server does not have leaves the names as text. */
-function ManifestOperationTable({ operations, hash }: { operations: readonly OperationLoad[]; hash: string }) {
-  const result = useManifest(hash);
-  return <OperationTable operations={operations} manifest={result.kind === "loaded" ? result.manifest : null} />;
 }

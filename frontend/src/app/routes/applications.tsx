@@ -3,7 +3,7 @@ import { RegistryConnecting } from "@/entities/registry/components/registry-conn
 import { useRegistry } from "@/entities/registry/registry-context";
 import { ApplicationList } from "@/features/applications/components/application-list";
 import { NoApplications } from "@/features/applications/components/no-applications";
-import { useNow } from "@/features/applications/hooks/use-now";
+import { useNow } from "@/hooks/use-now";
 import { AGE_UNIT_MS } from "@/features/applications/utils/instance-age";
 
 export function Applications() {

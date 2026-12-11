@@ -5,7 +5,7 @@ import {
   replaceWithWindow,
   type WatchedMetrics,
 } from "@/entities/metrics/load-history";
-import { ConnectionClosedError, RpcError, type RpcClient } from "@/lib/rpc-client";
+import { ignoringLostConnection, RpcError, type RpcClient } from "@/lib/rpc-client";
 import type { GetMetricsParams, InstanceMetrics, SubscribeParams } from "@/protocol.gen";
 
 const METRICS = "metrics";
@@ -135,17 +135,6 @@ export class MetricsStore {
     watch.metrics = metrics;
     for (const listener of this.#listeners) {
       listener();
-    }
-  }
-}
-
-/** A lost connection is not an error: the next connection loads again, and the server drops its subscriptions. */
-async function ignoringLostConnection(work: Promise<unknown>): Promise<void> {
-  try {
-    await work;
-  } catch (error) {
-    if (!(error instanceof ConnectionClosedError)) {
-      throw error;
     }
   }
 }

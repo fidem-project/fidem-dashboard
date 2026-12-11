@@ -1,7 +1,6 @@
-import { StatusMessage, StatusRegion } from "@/components/status-message";
+import { AwaitedDataStatus } from "@/components/awaited-data-status";
 import { useWatchedInstance } from "@/entities/metrics/metrics-context";
 import { LoadView } from "@/features/load/components/load-view";
-import { useHasWaitedForLoad } from "@/features/load/hooks/use-has-waited-for-load";
 import { useRoleLoad } from "@/features/load/hooks/use-role-load";
 import type { Role } from "@/protocol.gen";
 
@@ -12,15 +11,16 @@ import type { Role } from "@/protocol.gen";
 export function RoleLoadView({ role, hash }: { role: Role | undefined; hash: string | null }) {
   const liveIds = role?.manifests.flatMap(({ instances }) => instances.map(({ id }) => id)) ?? [];
   const { load, instanceCount, history } = useRoleLoad(liveIds);
-  const hasWaited = useHasWaitedForLoad();
-  const isWaiting = role !== undefined && load === null;
   return (
     <>
       {liveIds.map((id) => (
         <WatchedInstance key={id} instanceId={id} />
       ))}
-      <StatusRegion>{isWaiting && hasWaited && <StatusMessage>The role reports no load.</StatusMessage>}</StatusRegion>
-      {isWaiting && !hasWaited && <p className="text-muted-foreground">Waiting for the load…</p>}
+      <AwaitedDataStatus
+        isAwaited={role !== undefined && load === null}
+        waiting="Waiting for the load…"
+        silence="The role reports no load."
+      />
       <LoadView load={load} history={history} hash={hash} instanceCount={instanceCount} />
     </>
   );

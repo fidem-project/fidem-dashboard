@@ -41,6 +41,20 @@ export class ConnectionClosedError extends Error {
   }
 }
 
+/**
+ * Awaits a request whose owner sends it again on the next connection: a lost connection is not an error then, and the
+ * server drops the subscriptions of the lost one.
+ */
+export async function ignoringLostConnection(request: Promise<unknown>): Promise<void> {
+  try {
+    await request;
+  } catch (error) {
+    if (!(error instanceof ConnectionClosedError)) {
+      throw error;
+    }
+  }
+}
+
 const FIRST_DELAY_MS = 500;
 const MAX_DELAY_MS = 10_000;
 const JITTER = 0.2;

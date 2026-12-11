@@ -6,6 +6,8 @@ import { ManifestCache } from "@/entities/manifest/manifest-cache";
 import { ManifestCacheContext } from "@/entities/manifest/manifest-context";
 import { MetricsContext } from "@/entities/metrics/metrics-context";
 import { MetricsStore } from "@/entities/metrics/metrics-store";
+import { OperationsContext } from "@/entities/operations/operations-context";
+import { OperationsStore } from "@/entities/operations/operations-store";
 import { RegistryContext } from "@/entities/registry/registry-context";
 import { RegistryStore } from "@/entities/registry/registry-store";
 import { runningHashes } from "@/entities/registry/registry-tree";
@@ -19,6 +21,7 @@ export function createApp(rpc: RpcClient, router: DataRouter): ReactElement {
   const registry = new RegistryStore(rpc);
   const manifests = new ManifestCache(rpc);
   const metrics = new MetricsStore(rpc);
+  const operations = new OperationsStore(rpc);
   // A failed request of a manifest can succeed only once some instance runs its hash again.
   registry.subscribe(() => {
     const { snapshot } = registry.getState();
@@ -30,7 +33,9 @@ export function createApp(rpc: RpcClient, router: DataRouter): ReactElement {
     <RegistryContext value={registry}>
       <ManifestCacheContext value={manifests}>
         <MetricsContext value={metrics}>
-          <RouterProvider router={router} />
+          <OperationsContext value={operations}>
+            <RouterProvider router={router} />
+          </OperationsContext>
         </MetricsContext>
       </ManifestCacheContext>
     </RegistryContext>

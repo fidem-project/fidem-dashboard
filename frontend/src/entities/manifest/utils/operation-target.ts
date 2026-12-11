@@ -4,8 +4,8 @@ import { findByName } from "@/entities/manifest/utils/find-by-name";
 import { handlerLabel } from "@/entities/manifest/utils/handler-label";
 import type { Manifest, OperationMetrics } from "@/protocol.gen";
 
-/** The page an operation leads to, and the place on it for a handler of an event. */
-interface OperationTarget {
+/** A page of a command, a query, an event or an effect, and a place on it, such as a handler of an event. */
+export interface DeclarationTarget {
   readonly kind: PagedDeclaration;
   readonly name: string;
   readonly anchor?: string;
@@ -20,7 +20,7 @@ interface OperationTarget {
 export function operationTarget(
   manifest: Manifest,
   { kind, name }: Pick<OperationMetrics, "kind" | "name">,
-): OperationTarget | undefined {
+): DeclarationTarget | undefined {
   switch (kind) {
     case "command_handler":
       return findByName(manifest.commands, name) === undefined ? undefined : { kind: "command", name };
@@ -31,7 +31,7 @@ export function operationTarget(
   }
 }
 
-function eventHandlerTarget(manifest: Manifest, label: string): OperationTarget | undefined {
+function eventHandlerTarget(manifest: Manifest, label: string): DeclarationTarget | undefined {
   for (const event of manifest.events) {
     const handler = event.handlers.find((candidate) => handlerLabel(event.name, candidate.name) === label);
     if (handler !== undefined) {

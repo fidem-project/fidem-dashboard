@@ -5,7 +5,9 @@ import { Applications } from "@/app/routes/applications";
 import { DeclarationRoute } from "@/app/routes/declaration";
 import { DependencyGraphRoute } from "@/app/routes/dependency-graph";
 import { ExecutionGraphRoute } from "@/app/routes/execution-graph";
-import { InstanceRoute } from "@/app/routes/instance";
+import { InstanceLayout } from "@/app/routes/instance";
+import { InstanceLoadRoute } from "@/app/routes/instance-load";
+import { InstanceOperationsRoute } from "@/app/routes/instance-operations";
 import { NotFound } from "@/app/routes/not-found";
 import { ManifestLayout, RoleLayout } from "@/app/routes/role";
 import { RoleCatalog } from "@/app/routes/role-catalog";
@@ -16,6 +18,7 @@ import {
   EXECUTION_GRAPH_SEGMENT,
   INSTANCE_PATH,
   LOAD_SEGMENT,
+  OPERATIONS_SEGMENT,
   ROLE_PATH,
 } from "@/config/paths";
 
@@ -45,8 +48,15 @@ export const routes: RouteObject[] = [
           { path: LOAD_SEGMENT, element: <RoleLoadRoute /> },
         ],
       },
-      // Not under the role layout: the page of an instance has no tabs and no manifest switcher.
-      { path: INSTANCE_PATH, element: <InstanceRoute /> },
+      // Not under the role layout: the page of an instance has tabs of its own and no manifest switcher.
+      {
+        path: INSTANCE_PATH,
+        element: <InstanceLayout />,
+        children: [
+          { index: true, element: <InstanceLoadRoute /> },
+          { path: OPERATIONS_SEGMENT, element: <InstanceOperationsRoute /> },
+        ],
+      },
       { path: "*", element: <NotFound /> },
     ],
   },

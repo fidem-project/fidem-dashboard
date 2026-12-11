@@ -24,6 +24,9 @@ export const LOAD_SEGMENT = "load";
 /** The page of an instance. Its ID, `hostname:pid`, keeps `:` in the path: a path segment may have it. */
 export const INSTANCE_PATH = `${ROLE_PATH}/instances/:instance`;
 
+/** The path segment of the operations of an instance. */
+export const OPERATIONS_SEGMENT = "operations";
+
 /** The query parameter that picks one of the manifests of a role. */
 export const MANIFEST_PARAM = "manifest";
 
@@ -57,6 +60,11 @@ export function loadPath(role: RoleRef): string {
 
 export function instancePath(role: RoleRef, instance: string): string {
   return generatePath(INSTANCE_PATH, { ...role, instance });
+}
+
+/** The tab of the operations of an instance. */
+export function instanceOperationsPath(role: RoleRef, instance: string): string {
+  return generatePath(`${INSTANCE_PATH}/${OPERATIONS_SEGMENT}`, { ...role, instance });
 }
 
 /** The query of a role page that picks the manifest. */

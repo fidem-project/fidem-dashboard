@@ -15,6 +15,7 @@ import {
   runningOperation,
   freezeClock,
 } from "@/testing/build-operations";
+import { buildCommand, buildGuard, buildManifest } from "@/testing/build-manifest";
 import { registryOfWeb } from "@/testing/build-registry";
 import { renderApp } from "@/testing/render-app";
 
@@ -375,6 +376,40 @@ describe("Operation", () => {
 
       expect(screen.getByText("This instance is not connected.")).toBeVisible();
       expect(screen.queryByText(/no longer keeps/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("links", () => {
+    const MANIFEST = buildManifest({ commands: [buildCommand("transfer")], guards: [buildGuard("current_user")] });
+    const GUARDED = [
+      rootStep(SUCCEEDED),
+      buildStep(1, { kind: "guard", name: "current_user" }),
+      buildStep(2, { kind: "message_handler", name: "transfer", offset: 0.001 }),
+      buildStep(3, { parent: 2, kind: "transaction", name: "wallets.logic.record_transfer", offset: 0.002 }),
+    ];
+
+    it("lead the steps to the manifest of the instance, and a guard to its open entry of the catalog", async () => {
+      const { server, user } = await openFeed(SUCCEEDED, GUARDED);
+      await server.sendManifest(HASH, MANIFEST);
+      const steps = within(screen.getByRole("region", { name: "Steps" }));
+
+      expect(steps.getAllByRole("link", { name: "transfer" }).map((link) => link.getAttribute("href"))).toEqual([
+        `/apps/wallets/1.4.0/web/commands/transfer?manifest=${HASH}`,
+        `/apps/wallets/1.4.0/web/commands/transfer?manifest=${HASH}`,
+      ]);
+      expect(steps.queryByRole("link", { name: "wallets.logic.record_transfer" })).not.toBeInTheDocument();
+
+      await user.click(steps.getByRole("link", { name: "current_user" }));
+
+      // The anchor is the contract of the catalog: the link and the entry meet by it.
+      expect(document.getElementById("guard-current_user")).toHaveAttribute("open");
+    });
+
+    it("leave the names text until the manifest loads", async () => {
+      await openFeed(SUCCEEDED, GUARDED);
+
+      expect(within(screen.getByRole("region", { name: "Steps" })).queryAllByRole("link")).toEqual([]);
+      expect(stepRows()[1]).toBe("  guard current_user | 1 ms");
     });
   });
 

@@ -41,6 +41,7 @@ function OperationPage({
       roleRef={route.roleRef}
       instanceId={route.instanceId}
       instance={route.instance}
+      hash={route.hash}
       id={id}
       connectedAt={connectedAt}
       watched={watched}

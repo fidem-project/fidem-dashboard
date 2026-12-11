@@ -3,8 +3,11 @@ import { ChevronRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId, useState } from "react";
 
 import { Preformatted } from "@/components/preformatted";
+import { CatalogLink } from "@/entities/manifest/components/catalog-link";
+import { DeclarationLink } from "@/entities/manifest/components/declaration-link";
 import { NO_VALUE } from "@/entities/metrics/format-load";
 import { formatDivision, formatOperationDuration, formatStepKind } from "@/features/operations/utils/format-operation";
+import type { StepTarget } from "@/features/operations/utils/step-targets";
 import type { StepNode } from "@/features/operations/utils/step-tree";
 import { divisions, divisionStep, fractionOf, stepSpan } from "@/features/operations/utils/timeline";
 import type { OperationStep, StepError } from "@/protocol.gen";
@@ -16,7 +19,7 @@ const CANCELLED_ERROR = "asyncio.exceptions.CancelledError";
 const ROW_GRID = "grid grid-cols-[minmax(0,2fr)_5.5rem_minmax(0,3fr)] items-center gap-x-3";
 
 /** The scale every bar is drawn on. */
-interface Scale {
+export interface Scale {
   /** Seconds from the start of the operation. */
   readonly end: number;
   /** Whether the feed is followed: a running step of a feed that is not grows no longer and has no duration. */
@@ -27,7 +30,18 @@ interface Scale {
  * The steps of the operation as a tree of rows over one scale. The tree is a nested list, so the find of the browser
  * searches it and a screen reader reads it level by level; the bars are for the eye only.
  */
-export function StepWaterfall({ tree, scale, droppedSteps }: { tree: StepNode; scale: Scale; droppedSteps: number }) {
+export function StepWaterfall({
+  tree,
+  scale,
+  targets,
+  droppedSteps,
+}: {
+  tree: StepNode;
+  scale: Scale;
+  /** Where the names of the steps lead, by step index: a step without a place shows its name as text. */
+  targets: ReadonlyMap<number, StepTarget>;
+  droppedSteps: number;
+}) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set());
   const step = divisionStep(scale.end);
   const handleToggle = (index: number) => {
@@ -50,7 +64,14 @@ export function StepWaterfall({ tree, scale, droppedSteps }: { tree: StepNode; s
         <span className="text-end">Duration</span>
         <Divisions end={scale.end} />
       </div>
-      <StepList nodes={[tree]} depth={0} scale={scale} collapsed={collapsed} onToggle={handleToggle} />
+      <StepList
+        nodes={[tree]}
+        depth={0}
+        scale={scale}
+        targets={targets}
+        collapsed={collapsed}
+        onToggle={handleToggle}
+      />
       {droppedSteps > 0 && (
         <p className="text-muted-foreground pt-1">
           {droppedSteps.toString()} {droppedSteps === 1 ? "step" : "steps"} dropped
@@ -81,12 +102,14 @@ function StepList({
   nodes,
   depth,
   scale,
+  targets,
   collapsed,
   onToggle,
 }: {
   nodes: readonly StepNode[];
   depth: number;
   scale: Scale;
+  targets: ReadonlyMap<number, StepTarget>;
   collapsed: ReadonlySet<number>;
   onToggle: (index: number) => void;
 }) {
@@ -98,11 +121,19 @@ function StepList({
             node={node}
             depth={depth}
             scale={scale}
+            target={targets.get(node.step.index)}
             isExpanded={!collapsed.has(node.step.index)}
             onToggle={onToggle}
           />
           {node.children.length > 0 && !collapsed.has(node.step.index) && (
-            <StepList nodes={node.children} depth={depth + 1} scale={scale} collapsed={collapsed} onToggle={onToggle} />
+            <StepList
+              nodes={node.children}
+              depth={depth + 1}
+              scale={scale}
+              targets={targets}
+              collapsed={collapsed}
+              onToggle={onToggle}
+            />
           )}
         </li>
       ))}
@@ -114,12 +145,14 @@ function StepRow({
   node: { step, children, attempt },
   depth,
   scale,
+  target,
   isExpanded,
   onToggle,
 }: {
   node: StepNode;
   depth: number;
   scale: Scale;
+  target: StepTarget | undefined;
   isExpanded: boolean;
   onToggle: (index: number) => void;
 }) {
@@ -147,7 +180,7 @@ function StepRow({
           )}
           <span className="text-muted-foreground shrink-0">{kind}</span>
           <span className="truncate font-mono" title={step.name}>
-            {step.name}
+            <StepName name={step.name} target={target} />
           </span>
           {attempt !== null && <span className="text-muted-foreground shrink-0">attempt {attempt.toString()}</span>}
           {step.error !== null && (
@@ -181,6 +214,17 @@ function StepRow({
       )}
     </div>
   );
+}
+
+/** The name of a step, a link to its place in the manifest when it has one. */
+function StepName({ name, target }: { name: string; target: StepTarget | undefined }) {
+  if (target === undefined) {
+    return name;
+  }
+  if (target.kind === "catalog") {
+    return <CatalogLink anchor={target.anchor}>{name}</CatalogLink>;
+  }
+  return <DeclarationLink {...target}>{name}</DeclarationLink>;
 }
 
 /**

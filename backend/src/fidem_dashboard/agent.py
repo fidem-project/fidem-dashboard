@@ -1,35 +1,43 @@
 """The endpoint of agents: a fidem process connects, says hello, stays in the registry while it is connected and sends
-its metrics.
+its metrics, and the server subscribes to its feed of operations.
 
 The protocol is declared in `fidem.ext.dashboard.protocol`. A message the agent of this major version never sends
 breaks the protocol, and the server closes the connection: the agent connects again with a delay.
 """
 
-from asyncio import timeout
-from collections.abc import MutableMapping
+from asyncio import Lock, Task, create_task, timeout
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSet
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
+from itertools import count
 from logging import getLogger
-from typing import Final
+from typing import Final, override
 
 from fidem.ext.dashboard.protocol import (
     GET_MANIFEST,
     HELLO,
     METRICS,
+    OPERATION,
+    OPERATIONS,
     SUBPROTOCOL,
+    ErrorObject,
     HelloParams,
     Manifest,
     Metrics,
+    Operation,
+    Operations,
     Request,
     RequestId,
     Response,
+    SubscriptionParams,
 )
 from msgspec import ValidationError, convert
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from fidem_dashboard.jsonrpc import (
+    JsonRpcError,
     Message,
     ProtocolError,
     client_address,
@@ -41,6 +49,7 @@ from fidem_dashboard.jsonrpc import (
     serve_connection,
 )
 from fidem_dashboard.metrics import InvalidSnapshotError
+from fidem_dashboard.operations import AgentLink, OnAnswer, OperationsHub
 from fidem_dashboard.registry import Instance, Registry
 
 __all__ = [
@@ -50,7 +59,6 @@ __all__ = [
 
 _logger = getLogger(__name__)
 
-_GET_MANIFEST_ID: Final = 1
 _REPLACED_CODE: Final = 4000
 _REPLACED_REASON: Final = "replaced by a new connection"
 
@@ -71,9 +79,17 @@ def _invalid_hello(hello_id: RequestId | None, reason: str) -> ProtocolError:
 class AgentEndpoint:
     """Serves the WebSocket connections of agents."""
 
-    def __init__(self, *, token: str, registry: Registry, timeouts: AgentTimeouts) -> None:
+    def __init__(
+        self,
+        *,
+        token: str,
+        registry: Registry,
+        operations: OperationsHub,
+        timeouts: AgentTimeouts,
+    ) -> None:
         self._authorization: bytes = f"Bearer {token}".encode()
         self._registry: Registry = registry
+        self._operations: OperationsHub = operations
         self._timeouts: AgentTimeouts = timeouts
         self._connections: MutableMapping[Instance, WebSocket] = {}
         """The connections of the instances in the registry: a new connection closes the one it replaces."""
@@ -95,7 +111,13 @@ class AgentEndpoint:
                 SUBPROTOCOL,
             )
             await websocket.accept()
-        connection = _AgentConnection(websocket, self._registry, self._connections, self._timeouts)
+        connection = _AgentConnection(
+            websocket,
+            registry=self._registry,
+            operations=self._operations,
+            connections=self._connections,
+            timeouts=self._timeouts,
+        )
         await serve_connection(websocket, peer="agent", connection=connection.serve())
 
     def _authorized(self, websocket: WebSocket) -> bool:
@@ -104,18 +126,34 @@ class AgentEndpoint:
         return compare_digest(authorization, self._authorization)
 
 
-class _AgentConnection:
+class _AgentConnection(AgentLink):
+    """One connection of an agent: the server answers its messages and sends it requests of its own.
+
+    The loop of the messages and the requests of the server send through one lock, so their messages do not
+    interleave. A request waits for its answer until the connection ends, so a late answer is still an answer to a
+    known request. The loop hands an answer over before it takes the next message, in the order the agent sent them.
+    """
+
     def __init__(
         self,
         websocket: WebSocket,
+        *,
         registry: Registry,
+        operations: OperationsHub,
         connections: MutableMapping[Instance, WebSocket],
         timeouts: AgentTimeouts,
     ) -> None:
         self._websocket: WebSocket = websocket
         self._registry: Registry = registry
+        self._operations: OperationsHub = operations
         self._connections: MutableMapping[Instance, WebSocket] = connections
         self._timeouts: AgentTimeouts = timeouts
+        self._sending: Lock = Lock()
+        self._request_ids: Iterator[int] = count(1)
+        self._requests: MutableMapping[RequestId, OnAnswer] = {}
+        """The requests of the server waiting for their answers, by id."""
+        self._sending_requests: MutableSet[Task[None]] = set()
+        self._closed: bool = False
 
     async def serve(self) -> None:
         hello_id, hello = await self._receive_hello()
@@ -124,12 +162,15 @@ class _AgentConnection:
         if manifest is None:
             manifest = await self._get_manifest(hello_id)
         instance = _instance(hello)
-        # No await between the addition and taking the replaced connection, so it cannot leave in between.
+        # No await between the addition and taking the replaced connection, so it cannot leave in between. The
+        # requests of the server, such as the subscription to the list of operations, wait for the lock, and the
+        # answer to hello takes it first.
         replaced = self._registry.add(instance, manifest)
         replaced_websocket = None if replaced is None else self._connections[replaced]
         self._connections[instance] = self._websocket
+        self._operations.connect(instance, self)
         try:
-            await send(self._websocket, Response(jsonrpc="2.0", id=hello_id, result=None))
+            await self._send(Response(jsonrpc="2.0", id=hello_id, result=None))
             _logger.info(
                 "Connected instance %s: %s %s, role %s, manifest %s (%s)",
                 instance.id,
@@ -142,17 +183,36 @@ class _AgentConnection:
             if replaced_websocket is not None:
                 await _close_replaced(instance.id, replaced_websocket)
             while True:
-                message = await receive(self._websocket)
-                if message.get("method") == METRICS:
-                    self._add_metrics(instance, message.get("params"))
-                else:
-                    await self._answer(message)
+                await self._take(instance, await receive(self._websocket))
         except WebSocketDisconnect as disconnect:
             _logger.info("Disconnected instance %s with code %s", instance.id, disconnect.code)
         finally:
             # Before the connection closes on a protocol error: a closing connection must not stay in the registry.
             self._registry.remove(instance)
+            self._operations.disconnect(instance)
             del self._connections[instance]
+            # The hub has ended the subscriptions of the connection, and their answers will not come.
+            self._closed = True
+            self._requests.clear()
+
+    @override
+    def request(self, method: str, params: SubscriptionParams, on_answer: OnAnswer) -> None:
+        request_id = next(self._request_ids)
+        self._requests[request_id] = on_answer
+        sending = create_task(
+            self._send_request(Request(jsonrpc="2.0", id=request_id, method=method, params=params)),
+            name=f"send {method} to the agent",
+        )
+        self._sending_requests.add(sending)
+        sending.add_done_callback(self._sending_requests.discard)
+
+    async def _send_request(self, request: Request[SubscriptionParams]) -> None:
+        async with self._sending:
+            if self._closed:
+                return
+            # A broken connection ends the loop of the messages, and the hub learns it from there.
+            with suppress(WebSocketDisconnect):
+                await send(self._websocket, request)
 
     async def _receive_hello(self) -> tuple[RequestId, HelloParams]:
         try:
@@ -171,10 +231,11 @@ class _AgentConnection:
             raise _invalid_hello(hello_id, f"{HELLO}: {error}") from None
 
     async def _get_manifest(self, hello_id: RequestId) -> Manifest:
-        await send(self._websocket, Request[None](jsonrpc="2.0", id=_GET_MANIFEST_ID, method=GET_MANIFEST))
+        manifest_id = next(self._request_ids)
+        await self._send(Request[None](jsonrpc="2.0", id=manifest_id, method=GET_MANIFEST))
         try:
             async with timeout(self._timeouts.manifest.total_seconds()):
-                result = await self._receive_manifest(hello_id)
+                result = await self._receive_manifest(hello_id, manifest_id)
         except TimeoutError:
             raise _invalid_hello(hello_id, f"no manifest in {self._timeouts.manifest.total_seconds()} s") from None
         try:
@@ -182,26 +243,50 @@ class _AgentConnection:
         except ValidationError as error:
             raise _invalid_hello(hello_id, f"manifest: {error}") from None
 
-    async def _receive_manifest(self, hello_id: RequestId) -> object:
+    async def _receive_manifest(self, hello_id: RequestId, manifest_id: int) -> object:
         """Answers other messages of the agent until the result of `get_manifest` comes."""
         while True:
             message = await receive(self._websocket)
             match message:
-                case {"id": request_id, "result": result} if request_id == _GET_MANIFEST_ID:
+                case {"id": request_id, "result": result} if request_id == manifest_id:
                     return result
-                case {"id": request_id, "error": error} if request_id == _GET_MANIFEST_ID:
+                case {"id": request_id, "error": error} if request_id == manifest_id:
                     raise _invalid_hello(hello_id, f"{GET_MANIFEST} failed: {error}")
                 case {"method": method} if method == METRICS:
                     raise ProtocolError(f"{METRICS} before the answer to {HELLO}")
                 case _:
                     await self._answer(message)
 
+    async def _take(self, instance: Instance, message: Message) -> None:
+        """Takes a message of the agent after the answer to hello."""
+        match message:
+            case {"method": method} if method == METRICS:
+                self._add_metrics(instance, message.get("params"))
+            case {"method": method} if method == OPERATIONS:
+                operations = _parse(OPERATIONS, message.get("params"), Operations)
+                self._operations.add_operations(instance, operations)
+            case {"method": method} if method == OPERATION:
+                self._operations.add_operation(instance, _parse(OPERATION, message.get("params"), Operation))
+            case {"id": int() | str() as request_id, "result": _}:
+                self._answered(request_id)(None)
+            case {"id": int() | str() as request_id, "error": error_params}:
+                error = _parse("error", error_params, ErrorObject)
+                self._answered(request_id)(JsonRpcError(error["code"], error["message"]))
+            case _:
+                await self._answer(message)
+
     def _add_metrics(self, instance: Instance, params: object) -> None:
         try:
-            metrics = convert(params, Metrics)
-            self._registry.add_metrics(instance, metrics, received_at=datetime.now(UTC))
-        except (ValidationError, InvalidSnapshotError) as error:
+            self._registry.add_metrics(instance, _parse(METRICS, params, Metrics), received_at=datetime.now(UTC))
+        except InvalidSnapshotError as error:
             raise ProtocolError(f"{METRICS}: {error}") from None
+
+    def _answered(self, request_id: RequestId) -> OnAnswer:
+        """The request the answer belongs to."""
+        on_answer = self._requests.pop(request_id, None)
+        if on_answer is None:
+            raise ProtocolError(f"an answer with the unknown id {request_id!r}")
+        return on_answer
 
     async def _answer(self, message: Message) -> None:
         if message.get("method") == HELLO:
@@ -209,7 +294,19 @@ class _AgentConnection:
         request = request_of(message)
         if request is not None:
             request_id, _ = request
-            await send(self._websocket, method_not_found(request_id))
+            await self._send(method_not_found(request_id))
+
+    async def _send(self, message: Mapping[str, object]) -> None:
+        async with self._sending:
+            await send(self._websocket, message)
+
+
+def _parse[T](method: str, params: object, model: type[T]) -> T:
+    """The params of a message of the agent, a message that does not fit breaks the protocol."""
+    try:
+        return convert(params, model)
+    except ValidationError as error:
+        raise ProtocolError(f"{method}: {error}") from None
 
 
 def _instance(hello: HelloParams) -> Instance:

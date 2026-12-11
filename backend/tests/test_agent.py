@@ -3,7 +3,14 @@ from http import HTTPStatus
 from logging import WARNING
 
 import pytest
-from fidem.ext.dashboard.protocol import GET_MANIFEST, INVALID_PARAMS, METHOD_NOT_FOUND, SUBPROTOCOL
+from fidem.ext.dashboard.protocol import (
+    GET_MANIFEST,
+    INVALID_PARAMS,
+    METHOD_NOT_FOUND,
+    OPERATION,
+    OPERATIONS,
+    SUBPROTOCOL,
+)
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import InvalidStatus
 from websockets.frames import CloseCode
@@ -18,11 +25,17 @@ from tests.agents import (
     manifest_hash,
     metrics,
     one_instance,
+    operation_state,
+    operations,
     receive,
     send,
     send_hello,
     send_metrics,
+    send_operation,
+    send_operations,
     snapshot,
+    step,
+    summary,
     wait_closed,
 )
 from tests.conftest import ConnectClient, RunAgent, WaitForMetrics, WaitForRegistry
@@ -218,7 +231,13 @@ class TestMessages:
         argvalues=[
             pytest.param({"jsonrpc": "2.0", "id": 2, "method": "hello", "params": hello_params()}, id="hello"),
             pytest.param({"jsonrpc": "2.0", "id": 5, "result": None}, id="response"),
+            pytest.param(
+                {"jsonrpc": "2.0", "id": 5, "error": {"code": INVALID_PARAMS, "message": "Invalid params"}},
+                id="error",
+            ),
             pytest.param({"jsonrpc": "1.0", "id": 2, "method": "ping"}, id="other-json-rpc"),
+            pytest.param({"jsonrpc": "2.0", "method": OPERATIONS, "params": {"full": True}}, id="invalid-operations"),
+            pytest.param({"jsonrpc": "2.0", "method": OPERATION, "params": None}, id="invalid-operation"),
         ],
     )
     async def test_closes_connection_on_unexpected_message(
@@ -238,6 +257,17 @@ class TestMessages:
         async with connect_client() as client:
             await join(client, hello_params())
             await send(client, {"jsonrpc": "2.0", "method": "progress"})
+            await send(client, {"jsonrpc": "2.0", "id": "a", "method": "ping"})
+
+            reply = await receive(client)
+
+        assert reply == METHOD_NOT_FOUND_REPLY
+
+    async def test_skips_operations_of_topic_without_subscription(self, connect_client: ConnectClient) -> None:
+        async with connect_client() as client:
+            await join(client, hello_params())
+            await send_operations(client, operations(summary(1), full=True))
+            await send_operation(client, operation_state(summary(1), step(0), full=True))
             await send(client, {"jsonrpc": "2.0", "id": "a", "method": "ping"})
 
             reply = await receive(client)

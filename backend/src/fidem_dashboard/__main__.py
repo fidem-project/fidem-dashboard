@@ -2,6 +2,7 @@ from os import environ
 
 from fidem_dashboard.agent import AgentTimeouts
 from fidem_dashboard.app import create_app, create_server
+from fidem_dashboard.operations import OperationsHub
 from fidem_dashboard.registry import Registry
 from fidem_dashboard.settings import Settings, SettingsError
 
@@ -15,6 +16,7 @@ def main() -> None:
     app = create_app(
         token=settings.token,
         registry=Registry(),
+        operations=OperationsHub(),
         agent_timeouts=AgentTimeouts(),
         static_dir=settings.static_dir,
     )

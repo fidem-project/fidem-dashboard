@@ -16,6 +16,7 @@ from starlette.status import WS_1002_PROTOCOL_ERROR
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 __all__ = [
+    "JsonRpcError",
     "Message",
     "ProtocolError",
     "client_address",
@@ -41,6 +42,15 @@ class ProtocolError(Exception):
         super().__init__(reason)
         self.reply: Final = reply
         """The error the server sends to the peer before it closes the connection."""
+
+
+class JsonRpcError(Exception):
+    """An error object of JSON-RPC: the answer of the agent to a request of the server, or the answer of the server."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(f"{code} {message}")
+        self.code: Final = code
+        self.message: Final = message
 
 
 async def serve_connection(websocket: WebSocket, *, peer: str, connection: Awaitable[None]) -> None:

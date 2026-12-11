@@ -2,7 +2,6 @@ from asyncio import Event, timeout
 from http import HTTPStatus
 from json import loads
 from logging import WARNING
-from typing import Any
 
 import pytest
 from fidem import Fidem
@@ -36,25 +35,9 @@ from tests.agents import (
     wait_closed,
 )
 from tests.conftest import ConnectClient, ConnectFrontend, RunAgent, WaitForMetrics, WaitForRegistry
+from tests.frontends import call, error, result
 
 REGISTRY_TOPIC = {"topic": {"kind": "registry"}}
-
-
-async def call(client: ClientConnection, method: str, params: object = None, *, request_id: int = 1) -> Any:
-    """Sends a request and returns the next message, which is its answer when no notification comes in between."""
-    request: dict[str, object] = {"jsonrpc": "2.0", "id": request_id, "method": method}
-    if params is not None:
-        request["params"] = params
-    await send(client, request)
-    return await receive(client)
-
-
-def result(value: object, *, request_id: int = 1) -> object:
-    return {"jsonrpc": "2.0", "id": request_id, "result": value}
-
-
-def error(code: int, message: str) -> object:
-    return {"jsonrpc": "2.0", "id": 1, "error": {"code": code, "message": message}}
 
 
 def notification(registry: protocol.Registry) -> object:
@@ -382,8 +365,8 @@ class TestMessages:
             pytest.param(protocol.SUBSCRIBE, None, "Expected `object`, got `null`", id="no-params"),
             pytest.param(
                 protocol.SUBSCRIBE,
-                {"topic": {"kind": "operations"}},
-                "Invalid value 'operations' - at `$.topic.kind`",
+                {"topic": {"kind": "logs"}},
+                "Invalid value 'logs' - at `$.topic.kind`",
                 id="unknown-topic",
             ),
             pytest.param(
@@ -391,6 +374,12 @@ class TestMessages:
                 {"topic": {"kind": "metrics"}},
                 "Object missing required field `instance` - at `$.topic`",
                 id="metrics-without-instance",
+            ),
+            pytest.param(
+                protocol.SUBSCRIBE,
+                {"topic": {"kind": "operation", "instance": "a", "id": 1}},
+                "Object missing required field `connected_at` - at `$.topic`",
+                id="operation-without-connection",
             ),
             pytest.param(protocol.UNSUBSCRIBE, {}, "Object missing required field `topic`", id="no-topic"),
             pytest.param(protocol.GET_MANIFEST, {}, "Object missing required field `hash`", id="no-hash"),

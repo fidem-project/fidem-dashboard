@@ -17,6 +17,7 @@ from websockets.typing import Origin, Subprotocol
 from fidem_dashboard import protocol
 from fidem_dashboard.agent import AgentTimeouts
 from fidem_dashboard.app import create_app, create_server
+from fidem_dashboard.operations import OperationsHub
 from fidem_dashboard.registry import Registry
 from tests.agents import APPLICATION, ROLE, TOKEN, VERSION
 
@@ -33,6 +34,12 @@ def registry() -> Registry:
 
 
 @pytest.fixture
+def operations_hub() -> OperationsHub:
+    """The hub of the server, the tests of the timeout of a subscription parametrize it with a short one."""
+    return OperationsHub()
+
+
+@pytest.fixture
 def agent_timeouts() -> AgentTimeouts:
     """The timeouts of the server, the tests of a timeout parametrize it with a short one."""
     return AgentTimeouts()
@@ -45,13 +52,24 @@ def static_dir() -> Path | None:
 
 
 @pytest.fixture
-async def server_url(registry: Registry, agent_timeouts: AgentTimeouts, static_dir: Path | None) -> AsyncIterator[str]:
+async def server_url(
+    registry: Registry,
+    operations_hub: OperationsHub,
+    agent_timeouts: AgentTimeouts,
+    static_dir: Path | None,
+) -> AsyncIterator[str]:
     """The base URL of the server on a random port.
 
     The socket listens before uvicorn starts, so the kernel queues early connections and the tests do not wait for
     the start.
     """
-    app = create_app(token=TOKEN, registry=registry, agent_timeouts=agent_timeouts, static_dir=static_dir)
+    app = create_app(
+        token=TOKEN,
+        registry=registry,
+        operations=operations_hub,
+        agent_timeouts=agent_timeouts,
+        static_dir=static_dir,
+    )
     server = create_server(app, host="127.0.0.1", port=0)
     with socket() as listener:
         listener.bind(("127.0.0.1", 0))

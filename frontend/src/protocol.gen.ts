@@ -6,6 +6,8 @@ export interface Protocol {
   GetManifestParams: GetManifestParams;
   GetMetricsParams: GetMetricsParams;
   InstanceMetrics: InstanceMetrics;
+  InstanceOperations: InstanceOperations;
+  InstanceOperation: InstanceOperation;
   Manifest: Manifest;
   ErrorObject: ErrorObject;
 }
@@ -39,7 +41,7 @@ export interface Instance {
  * The params of `subscribe` and `unsubscribe`.
  */
 export interface SubscribeParams {
-  topic: RegistryTopic | MetricsTopic;
+  topic: RegistryTopic | MetricsTopic | OperationsTopic | OperationTopic;
 }
 export interface RegistryTopic {
   kind: "registry";
@@ -50,6 +52,26 @@ export interface RegistryTopic {
 export interface MetricsTopic {
   kind: "metrics";
   instance: string;
+}
+/**
+ * The list of operations of the instance with this ID, of each of its connections, like `MetricsTopic`.
+ */
+export interface OperationsTopic {
+  kind: "operations";
+  instance: string;
+}
+/**
+ * The steps of one operation of one connection of the instance.
+ *
+ * The numbers of the operations start again when the process restarts, so the topic names the connection by the
+ * time it connected, as `Instance` of the registry gives it. `subscribe` answers `INSTANCE_NOT_FOUND`,
+ * `OPERATION_NOT_FOUND` or `INTERNAL_ERROR`. When the connection ends, the subscription stays and gets nothing.
+ */
+export interface OperationTopic {
+  kind: "operation";
+  instance: string;
+  connected_at: string;
+  id: number;
 }
 export interface GetManifestParams {
   hash: string;
@@ -82,6 +104,81 @@ export interface OperationMetrics {
   name: string;
   started: number;
   succeeded: number;
+}
+/**
+ * The notification `operations`.
+ */
+export interface InstanceOperations {
+  connected_at: string;
+  instance: string;
+  operations: Operations;
+}
+/**
+ * The full state of the list or its changes since the previous notification.
+ *
+ * The changes carry the operations that started and still run and the operations that finished. A running
+ * operation comes when it starts and again when it finishes, so its counters of steps lag until then.
+ */
+export interface Operations {
+  dropped: number;
+  full: boolean;
+  operations: OperationSummary[];
+}
+export interface OperationSummary {
+  dropped_steps: number;
+  duration: number | null;
+  error_type: string | null;
+  id: number;
+  kind: "command_handler" | "event_handler" | "query_handler";
+  message_id: string;
+  name: string;
+  started_at: number;
+  status: "cancelled" | "failed" | "running" | "succeeded";
+  steps: number;
+}
+/**
+ * The notification `operation`.
+ */
+export interface InstanceOperation {
+  connected_at: string;
+  instance: string;
+  operation: Operation;
+}
+/**
+ * The full state of an operation or its changes since the previous notification.
+ *
+ * A changed step replaces the step with the same index. The notification with a final status is the last one.
+ */
+export interface Operation {
+  full: boolean;
+  operation: OperationSummary;
+  steps: OperationStep[];
+}
+export interface OperationStep {
+  duration: number | null;
+  error: StepError | null;
+  index: number;
+  kind:
+    | "command_handler"
+    | "dependency_close"
+    | "dependency_open"
+    | "effect"
+    | "effect_handler"
+    | "effect_middleware"
+    | "event"
+    | "event_handler"
+    | "guard"
+    | "message_handler"
+    | "message_middleware"
+    | "query_handler"
+    | "transaction";
+  name: string;
+  offset: number;
+  parent: number | null;
+}
+export interface StepError {
+  message: string;
+  type: string;
 }
 /**
  * The code of a role: the declarations and their resolved links, without the application and the process.

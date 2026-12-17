@@ -384,6 +384,12 @@ class TestMessages:
             pytest.param(protocol.UNSUBSCRIBE, {}, "Object missing required field `topic`", id="no-topic"),
             pytest.param(protocol.GET_MANIFEST, {}, "Object missing required field `hash`", id="no-hash"),
             pytest.param(protocol.GET_METRICS, {}, "Object missing required field `instance`", id="no-instance"),
+            pytest.param(
+                protocol.EXECUTE,
+                {"instance": "a", "connected_at": "b", "execute": {"name": "ping", "version": 1, "message": {}}},
+                "Object missing required field `inputs` - at `$.execute`",
+                id="execute-without-inputs",
+            ),
         ],
     )
     async def test_answers_invalid_params_and_keeps_connection(

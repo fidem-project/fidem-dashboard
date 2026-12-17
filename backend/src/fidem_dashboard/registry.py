@@ -33,6 +33,7 @@ class Instance:
     version: str
     role: str
     manifest_hash: str
+    allow_execute: bool
     connected_at: datetime
 
 
@@ -57,6 +58,11 @@ class Registry:
         self._listeners: MutableSet[RegistryListener] = set()
         self._metrics_listeners: defaultdict[str, set[MetricsListener]] = defaultdict(set)
         """By instance ID: a listener waits for an instance that has not connected yet, or for its next connection."""
+
+    def instance(self, instance_id: str) -> Instance | None:
+        """The current connection of the instance, `None` if it is not connected."""
+        entry = self._entries.get(instance_id)
+        return None if entry is None else entry.instance
 
     def manifest(self, manifest_hash: str) -> Manifest | None:
         return self._manifests.get(manifest_hash)
@@ -166,7 +172,11 @@ def _manifests(instances: Iterable[Instance]) -> Sequence[protocol.RoleManifest]
     by_hash: defaultdict[str, list[protocol.Instance]] = defaultdict(list)
     for instance in instances:
         by_hash[instance.manifest_hash].append(
-            protocol.Instance(id=instance.id, connected_at=instance.connected_at.isoformat()),
+            protocol.Instance(
+                id=instance.id,
+                connected_at=instance.connected_at.isoformat(),
+                allow_execute=instance.allow_execute,
+            ),
         )
     # The hash orders groups of the same size, so that equal registries give equal snapshots.
     groups = sorted(by_hash.items(), key=lambda group: (-len(group[1]), group[0]))

@@ -1,24 +1,30 @@
 """The protocol between the frontend and the server of the dashboard: JSON-RPC 2.0 over WebSocket.
 
-The frontend gets `Manifest`, `Metrics`, `Operations`, `Operation` and the envelopes of requests and responses from
-`fidem.ext.dashboard.protocol`, the models of this module describe the rest. Time is a string in ISO 8601, in UTC.
+The frontend gets `Manifest`, `Metrics`, `Operations`, `Operation`, `ExecuteParams`, `ExecuteResult`, `OperationFailure`
+and the envelopes of requests and responses from `fidem.ext.dashboard.protocol`, the models of this module describe the
+rest. Time is a string in ISO 8601, in UTC.
 """
 
 from collections.abc import Sequence
 from typing import ClassVar, Final, Literal, TypedDict
 
-from fidem.ext.dashboard.protocol import Metrics, Operation, Operations
+from fidem.ext.dashboard.protocol import ExecuteParams, Metrics, Operation, Operations
 from msgspec import Struct
 
 __all__ = [
+    "EXECUTE",
+    "EXECUTION_NOT_ALLOWED",
+    "EXECUTION_OUTCOME_UNKNOWN",
     "GET_MANIFEST",
     "GET_METRICS",
     "INSTANCE_NOT_FOUND",
     "INTERNAL_ERROR",
     "MANIFEST_NOT_FOUND",
+    "MESSAGE_NOT_FOUND",
     "METRICS",
     "OPERATION",
     "OPERATIONS",
+    "OPERATION_FAILED",
     "OPERATION_NOT_FOUND",
     "REGISTRY",
     "SUBSCRIBE",
@@ -27,6 +33,7 @@ __all__ = [
     "GetManifestParams",
     "GetMetricsParams",
     "Instance",
+    "InstanceExecuteParams",
     "InstanceMetrics",
     "InstanceOperation",
     "InstanceOperations",
@@ -56,6 +63,12 @@ GET_METRICS: Final = "get_metrics"
 """The frontend asks for the window of the metrics of an instance: `GetMetricsParams`, the result is
 `Sequence[InstanceMetrics]` from the oldest, or the error `INSTANCE_NOT_FOUND`. The window starts with a full snapshot,
 an instance that has sent none yet has an empty one."""
+EXECUTE: Final = "execute"
+"""The frontend runs a command or a query on an instance: `InstanceExecuteParams`, the result is `ExecuteResult` of the
+agent. The answer comes when the operation finishes, however long it takes. A frontend that leaves does not stop the
+operation. The errors are `INVALID_PARAMS` and `INTERNAL_ERROR` of JSON-RPC, `INSTANCE_NOT_FOUND`,
+`MESSAGE_NOT_FOUND`, `OPERATION_FAILED`, `EXECUTION_NOT_ALLOWED` and `EXECUTION_OUTCOME_UNKNOWN`."""
+
 REGISTRY: Final = "registry"
 """The notification with a snapshot of the registry: the params are `Registry`. A frontend that reads slower than the
 registry changes skips snapshots in between, but always gets the latest one."""
@@ -75,8 +88,18 @@ MANIFEST_NOT_FOUND: Final = -32001
 INSTANCE_NOT_FOUND: Final = -32002
 OPERATION_NOT_FOUND: Final = -32003
 """The connection of the operation has ended, or its agent no longer keeps it: -32001 is the error of a manifest."""
+MESSAGE_NOT_FOUND: Final = -32004
+"""The instance has no command or query with the name and the version, for example after a deploy."""
+OPERATION_FAILED: Final = -32005
+"""The executed operation raised an exception, the data is `OperationFailure`."""
+EXECUTION_NOT_ALLOWED: Final = -32006
+"""The agent of the instance does not allow the execution."""
+EXECUTION_OUTCOME_UNKNOWN: Final = -32007
+"""The connection of the instance has ended before the answer: the operation may have run, so it is not safe to
+repeat it."""
 INTERNAL_ERROR: Final = -32603
-"""The agent has not answered the subscription to an operation in time, or has answered with another error."""
+"""The agent has not answered the subscription to an operation in time, or has answered a request with an error the
+frontend does not tell apart."""
 
 
 # ── Messages ──────────────────────────────────────────────
@@ -140,6 +163,18 @@ class GetMetricsParams(TypedDict):
     instance: str
 
 
+class InstanceExecuteParams(TypedDict):
+    """The params of `execute`: the connection of the instance as `Instance` of the registry gives it, and the request
+    to its agent.
+
+    `OperationTopic` with the same connection and the number from the answer follows the executed operation.
+    """
+
+    instance: str
+    connected_at: str
+    execute: ExecuteParams
+
+
 # ── Registry ──────────────────────────────────────────────
 
 
@@ -179,6 +214,8 @@ class Instance(TypedDict):
     id: str
     """`hostname:pid`."""
     connected_at: str
+    allow_execute: bool
+    """Whether the agent runs `execute`."""
 
 
 # ── Metrics ───────────────────────────────────────────────

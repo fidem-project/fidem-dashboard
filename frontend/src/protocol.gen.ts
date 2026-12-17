@@ -5,9 +5,12 @@ export interface Protocol {
   SubscribeParams: SubscribeParams;
   GetManifestParams: GetManifestParams;
   GetMetricsParams: GetMetricsParams;
+  InstanceExecuteParams: InstanceExecuteParams;
   InstanceMetrics: InstanceMetrics;
   InstanceOperations: InstanceOperations;
   InstanceOperation: InstanceOperation;
+  ExecuteResult: ExecuteResult;
+  OperationFailure: OperationFailure;
   Manifest: Manifest;
   ErrorObject: ErrorObject;
 }
@@ -34,6 +37,7 @@ export interface RoleManifest {
   instances: Instance[];
 }
 export interface Instance {
+  allow_execute: boolean;
   connected_at: string;
   id: string;
 }
@@ -78,6 +82,28 @@ export interface GetManifestParams {
 }
 export interface GetMetricsParams {
   instance: string;
+}
+/**
+ * The params of `execute`: the connection of the instance as `Instance` of the registry gives it, and the request
+ * to its agent.
+ *
+ * `OperationTopic` with the same connection and the number from the answer follows the executed operation.
+ */
+export interface InstanceExecuteParams {
+  connected_at: string;
+  execute: ExecuteParams;
+  instance: string;
+}
+export interface ExecuteParams {
+  idempotency_key?: string;
+  inputs: {
+    [k: string]: unknown;
+  };
+  message: {
+    [k: string]: unknown;
+  };
+  name: string;
+  version: number;
 }
 /**
  * A snapshot of the metrics of an instance: the notification `metrics` and an element of the window.
@@ -180,6 +206,18 @@ export interface StepError {
   message: string;
   type: string;
 }
+export interface ExecuteResult {
+  message_id: string;
+  operation: number;
+  result: unknown;
+  result_error: string | null;
+}
+export interface OperationFailure {
+  message: string;
+  message_id: string | null;
+  operation: number | null;
+  type: string;
+}
 /**
  * The code of a role: the declarations and their resolved links, without the application and the process.
  *
@@ -273,6 +311,10 @@ export interface Guard {
 export interface Input {
   doc: string | null;
   name: string;
+  schema: {
+    [k: string]: unknown;
+  } | null;
+  schema_error: string | null;
   type: string;
 }
 export interface Query {

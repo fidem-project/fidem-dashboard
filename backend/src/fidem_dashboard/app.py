@@ -15,6 +15,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from fidem_dashboard.agent import AgentEndpoint, AgentTimeouts
 from fidem_dashboard.api import ApiEndpoint
+from fidem_dashboard.execution import Executor
 from fidem_dashboard.operations import OperationsHub
 from fidem_dashboard.registry import Registry
 
@@ -56,8 +57,15 @@ def create_app(
     agent_timeouts: AgentTimeouts,
     static_dir: Path | None,
 ) -> Starlette:
-    agents = AgentEndpoint(token=token, registry=registry, operations=operations, timeouts=agent_timeouts)
-    api = ApiEndpoint(registry=registry, operations=operations)
+    executor = Executor(registry)
+    agents = AgentEndpoint(
+        token=token,
+        registry=registry,
+        operations=operations,
+        executor=executor,
+        timeouts=agent_timeouts,
+    )
+    api = ApiEndpoint(registry=registry, operations=operations, executor=executor)
     routes: list[BaseRoute] = [
         Route("/health", _health),
         WebSocketRoute("/agent", agents.serve),

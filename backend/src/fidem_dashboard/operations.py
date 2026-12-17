@@ -22,6 +22,7 @@ from fidem.ext.dashboard.protocol import (
     OPERATION_NOT_FOUND,
     SUBSCRIBE,
     UNSUBSCRIBE,
+    ExecuteParams,
     Operation,
     Operations,
     OperationSummary,
@@ -29,7 +30,7 @@ from fidem.ext.dashboard.protocol import (
 )
 
 from fidem_dashboard import protocol
-from fidem_dashboard.jsonrpc import JsonRpcError
+from fidem_dashboard.jsonrpc import ConnectionEndedError, JsonRpcError
 from fidem_dashboard.registry import Instance
 
 __all__ = [
@@ -48,19 +49,19 @@ _SUBSCRIBE_TIMEOUT: Final = timedelta(seconds=10)
 
 type OperationsListener = Callable[[protocol.InstanceOperations], None]
 type OperationListener = Callable[[protocol.InstanceOperation], None]
-type OnAnswer = Callable[[JsonRpcError | None], None]
-"""Takes the answer of the agent to a request: `None` for a result, or its error."""
+type OnAnswer = Callable[[object], None]
+"""Takes the last word on a request once: the result, not checked yet, `JsonRpcError` of the agent, or
+`ConnectionEndedError`. It may raise `ProtocolError`."""
 
 
 class AgentLink(Protocol):
     """Sends requests to the agent over one connection."""
 
-    def request(self, method: str, params: SubscriptionParams, on_answer: OnAnswer) -> None:
-        """Sends the request in the background.
+    def request(self, method: str, params: SubscriptionParams | ExecuteParams, on_answer: OnAnswer) -> None:
+        """Sends the request in the background, raises `JsonRpcError` if the agent cannot take it.
 
         The loop of the connection calls `on_answer` before it takes the next message of the agent, so the
-        notifications that follow the answer find the subscription answered. If the connection ends first,
-        `on_answer` is not called: the hub learns it from `disconnect` or from the next `connect` of the instance.
+        notifications that follow the answer find the subscription answered.
         """
         ...
 
@@ -222,7 +223,7 @@ class OperationsHub:
             raise JsonRpcError(
                 protocol.INTERNAL_ERROR, f"Internal error: no answer of the agent in {seconds} s"
             ) from None
-        except _ConnectionEndedError:
+        except ConnectionEndedError:
             # The answer of a new subscription now: the instance has left or reconnected.
             raise self._missing(topic) from None
         except JsonRpcError as error:
@@ -278,10 +279,6 @@ class OperationsHub:
 
 def _operation_not_found() -> JsonRpcError:
     return JsonRpcError(protocol.OPERATION_NOT_FOUND, "Operation not found")
-
-
-class _ConnectionEndedError(Exception):
-    """The connection of the agent has ended before its answer."""
 
 
 @dataclass(eq=False)
@@ -381,7 +378,7 @@ class _FollowedOperation:
             self._update()
 
     async def sent(self) -> None:
-        """Waits until the agent sends the operation, raises its error or `_ConnectionEndedError`.
+        """Waits until the agent sends the operation, raises its error or `ConnectionEndedError`.
 
         The server keeps the final state after the agent has ended the subscription.
         """
@@ -467,7 +464,7 @@ class _Subscription:
         self._state: _State = _State.IDLE
         self._changed: Event = Event()
         """Set and replaced on each answer and at the end of the connection: it wakes everyone waiting for it."""
-        self.error: JsonRpcError | _ConnectionEndedError | None = None
+        self.error: JsonRpcError | ConnectionEndedError | None = None
         """Why the subscription has stopped for good."""
 
     @property
@@ -502,17 +499,18 @@ class _Subscription:
         """The connection has ended: its answers change nothing."""
         self._state = _State.IDLE
         if self.error is None:
-            self.error = _ConnectionEndedError()
+            self.error = ConnectionEndedError()
         self._wake()
 
     def _request(self, method: str, state: _State) -> None:
         self._state = state
         self._link.request(method, self._params, self._answered)
 
-    def _answered(self, error: JsonRpcError | None) -> None:
+    def _answered(self, answer: object) -> None:
         if self.error is not None:
             # A replaced connection answers until it closes, but the server takes nothing from it.
             return
+        error = answer if isinstance(answer, JsonRpcError) else None
         subscribing = self._state is _State.SUBSCRIBING
         self._state = _State.ACTIVE if subscribing and error is None else _State.IDLE
         if error is not None:

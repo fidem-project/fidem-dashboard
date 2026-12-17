@@ -22,6 +22,7 @@ from tests.agents import (
     FakeLink,
     Ping,
     answer,
+    connected_at,
     fake_instance,
     hello_params,
     instance_id,
@@ -38,27 +39,11 @@ from tests.agents import (
     summary,
 )
 from tests.conftest import ConnectClient, ConnectFrontend, RunAgent, WaitForRegistry
-from tests.frontends import call, error, request, result
+from tests.frontends import call, error, operation_topic, request, result
 
 
 def list_topic(instance: str) -> object:
     return {"topic": {"kind": "operations", "instance": instance}}
-
-
-def operation_topic(instance: str, connected_at: str, operation_id: int = 1) -> object:
-    return {"topic": {"kind": "operation", "instance": instance, "connected_at": connected_at, "id": operation_id}}
-
-
-def connected_at(registry: Registry, instance: str) -> str:
-    """The time the instance connected, as the snapshot of the registry gives it to the frontend."""
-    for application in registry.snapshot()["applications"]:
-        for version in application["versions"]:
-            for role in version["roles"]:
-                for group in role["manifests"]:
-                    for listed in group["instances"]:
-                        if listed["id"] == instance:
-                            return listed["connected_at"]
-    raise AssertionError(f"no instance {instance} in the registry")
 
 
 async def receive_until(client: ClientConnection, method: str, done: Callable[[Any], object]) -> Sequence[Any]:

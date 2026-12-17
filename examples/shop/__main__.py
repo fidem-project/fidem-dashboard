@@ -13,7 +13,8 @@ from examples.shop.load import run_load
 
 async def _main() -> None:
     # `Fidem.serve` would enter the shop itself and not tell when the load may start, so the shop is entered here.
-    agent = DashboardAgent(url=environ["DASHBOARD_URL"], token=environ["DASHBOARD_TOKEN"])
+    # The shop is a stand for the dashboard on the machine of a developer, so it always allows the execution.
+    agent = DashboardAgent(url=environ["DASHBOARD_URL"], token=environ["DASHBOARD_TOKEN"], allow_execute=True)
     async with create_fidem(agent=agent) as fidem:
         await run_load(fidem)
 

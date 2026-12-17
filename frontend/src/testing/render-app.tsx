@@ -10,7 +10,9 @@ import { type OperationRef, operationsTopic, operationTopic } from "@/entities/o
 import { REGISTRY_TOPIC } from "@/entities/registry/registry-store";
 import type {
   ErrorObject,
+  ExecuteResult,
   GetManifestParams,
+  InstanceExecuteParams,
   InstanceMetrics,
   InstanceOperation,
   InstanceOperations,
@@ -49,10 +51,15 @@ function withAwaitedClicks(user: UserEvent): UserEvent {
  * Opens a page of the role `web` by a direct link, with the manifest picked in the address, and loads the manifest:
  * `page` is the path after the role, empty for the catalog.
  */
-export async function openRolePage(page: string, hash: string, manifest: Manifest) {
+export async function openRolePage(
+  page: string,
+  hash: string,
+  manifest: Manifest,
+  registry = registryOfWeb(runs(hash, 1)),
+) {
   const app = renderApp(`${WEB_PATH}${page}${manifestSearch(hash)}`);
   app.server.acceptConnection();
-  await app.server.sendRegistry(registryOfWeb(runs(hash, 1)));
+  await app.server.sendRegistry(registry);
   await app.server.sendManifest(hash, manifest);
   return app;
 }
@@ -104,15 +111,11 @@ class FakeServer {
    */
   async acceptMetrics(instance: string, window: readonly InstanceMetrics[] | "not-found"): Promise<void> {
     await this.acceptMetricsSubscription(instance);
-    await act(async () => {
-      const socket = this.#sockets.last;
-      const answer =
-        window === "not-found"
-          ? { error: { code: INSTANCE_NOT_FOUND, message: "Instance not found" } }
-          : { result: window };
-      socket.receive({ id: socket.lastRequest("get_metrics", { instance }).id, ...answer });
-      await settle();
-    });
+    const answer =
+      window === "not-found"
+        ? { error: { code: INSTANCE_NOT_FOUND, message: "Instance not found" } }
+        : { result: window };
+    await this.#answer("get_metrics", answer, { instance });
   }
 
   /** Answers the subscription to the metrics of the instance on the current socket. */
@@ -148,6 +151,17 @@ class FakeServer {
   /** Sends a notification of one operation. */
   async sendOperation(notification: InstanceOperation): Promise<void> {
     await this.#notify("operation", notification);
+  }
+
+  /** Answers the last `execute` on the current socket, with an error or a result. */
+  async answerExecute(answer: { result: ExecuteResult } | { error: ErrorObject }): Promise<void> {
+    await this.#answer("execute", answer);
+  }
+
+  /** The params of each `execute` the app has sent, in order. */
+  get executions(): InstanceExecuteParams[] {
+    // The app sends `execute` with `InstanceExecuteParams`.
+    return this.paramsOf("execute") as InstanceExecuteParams[];
   }
 
   /**
@@ -195,15 +209,8 @@ class FakeServer {
     return this.#sockets.all.length;
   }
 
-  /** Awaits `act`: the answer resumes the suspended page. */
   async #answerManifestRequest(hash: string, answer: object): Promise<void> {
-    await act(async () => {
-      // The app sends the request again on a new connection only once the microtasks of the reconnection run.
-      await settle();
-      const socket = this.#sockets.last;
-      socket.receive({ id: socket.lastRequest("get_manifest", { hash } satisfies GetManifestParams).id, ...answer });
-      await settle();
-    });
+    await this.#answer("get_manifest", answer, { hash } satisfies GetManifestParams);
   }
 
   /** Answers the subscription to the topic on the current socket, once the app has sent it. */
@@ -212,10 +219,19 @@ class FakeServer {
   }
 
   async #answerSubscription(params: SubscribeParams, answer: object): Promise<void> {
+    await this.#answer("subscribe", answer, params);
+  }
+
+  /**
+   * Answers the last request of the method, with these params if given, on the current socket. Awaits `act`: the answer
+   * may resume a suspended page.
+   */
+  async #answer(method: string, answer: object, params?: object): Promise<void> {
     await act(async () => {
+      // The app sends a request again on a new connection only once the microtasks of the reconnection run.
       await settle();
       const socket = this.#sockets.last;
-      socket.receive({ id: socket.lastRequest("subscribe", params).id, ...answer });
+      socket.receive({ id: socket.lastRequest(method, params).id, ...answer });
       await settle();
     });
   }

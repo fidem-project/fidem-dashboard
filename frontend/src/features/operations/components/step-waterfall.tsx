@@ -6,6 +6,7 @@ import { Preformatted } from "@/components/preformatted";
 import { CatalogLink } from "@/entities/manifest/components/catalog-link";
 import { DeclarationLink } from "@/entities/manifest/components/declaration-link";
 import { NO_VALUE } from "@/entities/metrics/format-load";
+import { formatError } from "@/entities/operations/format-error";
 import { formatDivision, formatOperationDuration, formatStepKind } from "@/features/operations/utils/format-operation";
 import type { StepTarget } from "@/features/operations/utils/step-targets";
 import type { StepNode } from "@/features/operations/utils/step-tree";
@@ -268,11 +269,6 @@ function formatStepDuration(step: OperationStep, { end, isLive }: Scale): string
     return formatOperationDuration(step.duration);
   }
   return isLive ? formatOperationDuration(Math.max(0, end - step.offset)) : NO_VALUE;
-}
-
-/** The type, then the text as Python prints the last line of a traceback. */
-function formatError({ type, message }: StepError): string {
-  return message === "" ? type : `${type}: ${message}`;
 }
 
 function isCancellation(error: StepError): boolean {

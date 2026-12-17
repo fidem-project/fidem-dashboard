@@ -1,3 +1,4 @@
+import { parseExactJson } from "@/lib/exact-json";
 import type { ErrorObject } from "@/protocol.gen";
 
 /**
@@ -25,11 +26,14 @@ export interface RpcClientOptions {
 /** The server answered the request with a JSON-RPC error. */
 export class RpcError extends Error {
   readonly code: number;
+  /** What the error carries besides its text, as its code defines. */
+  readonly data: unknown;
 
-  constructor({ code, message }: ErrorObject) {
+  constructor({ code, message, data }: ErrorObject) {
     super(message);
     this.name = "RpcError";
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -38,6 +42,14 @@ export class ConnectionClosedError extends Error {
   constructor() {
     super("The connection to the server is closed");
     this.name = "ConnectionClosedError";
+  }
+}
+
+/** The connection was not open when the request was made, so the server has not got it. */
+export class RequestNotSentError extends ConnectionClosedError {
+  constructor() {
+    super();
+    this.name = "RequestNotSentError";
   }
 }
 
@@ -116,11 +128,14 @@ export class RpcClient {
     this.#rejectPending();
   }
 
-  /** Resolves with the result of the request, rejects with `RpcError` or `ConnectionClosedError`. */
+  /**
+   * Resolves with the result of the request, rejects with `RpcError` or `ConnectionClosedError`, which is
+   * `RequestNotSentError` when the request has not left.
+   */
   async request(method: string, params: unknown): Promise<unknown> {
     const socket = this.#openSocket();
     if (socket === null) {
-      throw new ConnectionClosedError();
+      throw new RequestNotSentError();
     }
     const id = this.#nextId++;
     return await new Promise<unknown>((resolve, reject) => {
@@ -168,7 +183,7 @@ export class RpcClient {
     };
     socket.onmessage = (event) => {
       // The socket sends text frames only: the server encodes every message as JSON text.
-      this.#receive(JSON.parse(event.data as string) as ServerMessage);
+      this.#receive(parseExactJson(event.data as string) as ServerMessage);
     };
     socket.onclose = () => {
       this.#detachSocket();

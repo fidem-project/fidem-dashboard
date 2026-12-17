@@ -7,14 +7,16 @@ import { JsonSchema } from "@/features/declaration/components/json-schema";
 import { MessageHandler } from "@/features/declaration/components/message-handler";
 import type { Command, Manifest, Query } from "@/protocol.gen";
 
-/** The sections from other features, such as the execution graph, come from the screen and follow the own ones. */
+/** The sections from other features come from the screen: the execution before the handler, the rest at the end. */
 export function CommandPage({
   command,
   manifest,
+  execution,
   children,
 }: {
   command: Command;
   manifest: Manifest;
+  execution: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -29,14 +31,14 @@ export function CommandPage({
         </>
       }
     >
-      <RequestSections request={command} manifest={manifest} />
+      <RequestSections request={command} manifest={manifest} execution={execution} />
       {children}
     </DeclarationPage>
   );
 }
 
 /** A query is a command without the mode of execution and without events. */
-export function QueryPage({ query, manifest }: { query: Query; manifest: Manifest }) {
+export function QueryPage({ query, manifest, execution }: { query: Query; manifest: Manifest; execution: ReactNode }) {
   return (
     <DeclarationPage
       kind="query"
@@ -44,13 +46,21 @@ export function QueryPage({ query, manifest }: { query: Query; manifest: Manifes
       doc={query.doc}
       facts={<TypeFacts type={query.type} version={query.version} />}
     >
-      <RequestSections request={query} manifest={manifest} />
+      <RequestSections request={query} manifest={manifest} execution={execution} />
     </DeclarationPage>
   );
 }
 
-/** The schemas of the message and the result of a command or a query, then its handler. */
-function RequestSections({ request, manifest }: { request: Command | Query; manifest: Manifest }) {
+/** The schemas of the message and the result of a command or a query, then its execution and its handler. */
+function RequestSections({
+  request,
+  manifest,
+  execution,
+}: {
+  request: Command | Query;
+  manifest: Manifest;
+  execution: ReactNode;
+}) {
   return (
     <>
       <HeadedSection title="Message">
@@ -64,6 +74,7 @@ function RequestSections({ request, manifest }: { request: Command | Query; mani
         </dl>
         <JsonSchema schema={request.result_schema} error={request.result_schema_error} />
       </HeadedSection>
+      {execution}
       <HeadedSection title="Handler">
         <MessageHandler handler={request} label={request.name} manifest={manifest} />
       </HeadedSection>

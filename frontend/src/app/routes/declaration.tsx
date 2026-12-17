@@ -9,8 +9,10 @@ import { CommandPage, QueryPage } from "@/features/declaration/components/comman
 import { EffectPage } from "@/features/declaration/components/effect-page";
 import { EventPage } from "@/features/declaration/components/event-page";
 import { MissingDeclaration } from "@/features/declaration/components/missing-declaration";
+import { ExecuteSection } from "@/features/execution/components/execute-section";
+import type { ExecutableKind } from "@/features/execution/utils/executable-kind";
 import { LocalExecutionGraph } from "@/features/execution-graph/components/local-execution-graph";
-import type { Manifest } from "@/protocol.gen";
+import type { Command, Manifest, Query } from "@/protocol.gen";
 
 /** The page of the command, the query, the event or the effect the address names, in the shown manifest. */
 export function DeclarationRoute({ kind }: { kind: PagedDeclaration }) {
@@ -26,7 +28,11 @@ function declarationPage(manifest: Manifest, kind: PagedDeclaration, name: strin
       const command = findByName(manifest.commands, name);
       return (
         command && (
-          <CommandPage command={command} manifest={manifest}>
+          <CommandPage
+            command={command}
+            manifest={manifest}
+            execution={<RequestExecution kind={kind} request={command} />}
+          >
             <ExecutionGraphSection kind={kind} name={name} />
           </CommandPage>
         )
@@ -34,7 +40,11 @@ function declarationPage(manifest: Manifest, kind: PagedDeclaration, name: strin
     }
     case "query": {
       const query = findByName(manifest.queries, name);
-      return query && <QueryPage query={query} manifest={manifest} />;
+      return (
+        query && (
+          <QueryPage query={query} manifest={manifest} execution={<RequestExecution kind={kind} request={query} />} />
+        )
+      );
     }
     case "event": {
       const event = findByName(manifest.events, name);
@@ -51,6 +61,12 @@ function declarationPage(manifest: Manifest, kind: PagedDeclaration, name: strin
       return effect && <EffectPage effect={effect} manifest={manifest} />;
     }
   }
+}
+
+/** The execution of the command or the query on the instances of the role. */
+function RequestExecution({ kind, request }: { kind: ExecutableKind; request: Command | Query }) {
+  const { manifest, hash } = useRoleOutlet();
+  return <ExecuteSection kind={kind} request={request} manifest={manifest} hash={hash} />;
 }
 
 /** The part of the execution graph the command or the event takes part in: the pages leave the graph to the screen. */

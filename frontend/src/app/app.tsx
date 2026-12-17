@@ -11,6 +11,8 @@ import { OperationsStore } from "@/entities/operations/operations-store";
 import { RegistryContext } from "@/entities/registry/registry-context";
 import { RegistryStore } from "@/entities/registry/registry-store";
 import { runningHashes } from "@/entities/registry/registry-tree";
+import { ExecutionContext } from "@/features/execution/hooks/execution-context";
+import { ExecutionStore } from "@/features/execution/stores/execution-store";
 import type { RpcClient } from "@/lib/rpc-client";
 
 /**
@@ -22,6 +24,7 @@ export function createApp(rpc: RpcClient, router: DataRouter): ReactElement {
   const manifests = new ManifestCache(rpc);
   const metrics = new MetricsStore(rpc);
   const operations = new OperationsStore(rpc);
+  const executions = new ExecutionStore(rpc);
   // A failed request of a manifest can succeed only once some instance runs its hash again.
   registry.subscribe(() => {
     const { snapshot } = registry.getState();
@@ -34,7 +37,9 @@ export function createApp(rpc: RpcClient, router: DataRouter): ReactElement {
       <ManifestCacheContext value={manifests}>
         <MetricsContext value={metrics}>
           <OperationsContext value={operations}>
-            <RouterProvider router={router} />
+            <ExecutionContext value={executions}>
+              <RouterProvider router={router} />
+            </ExecutionContext>
           </OperationsContext>
         </MetricsContext>
       </ManifestCacheContext>

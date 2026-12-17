@@ -33,11 +33,14 @@ const RUNNING = runningOperation(42);
 
 /** `web` running the instance on the connection. */
 function runningOn(connectedAt: string): Registry {
-  return registryOfWeb({ hash: HASH, instances: [{ id: INSTANCE, connected_at: connectedAt }] });
+  return registryOfWeb({ hash: HASH, instances: [{ id: INSTANCE, connected_at: connectedAt, allow_execute: false }] });
 }
 
 /** `web` running another instance only. */
-const GONE = registryOfWeb({ hash: HASH, instances: [{ id: "web-2:42", connected_at: CONNECTED_AT }] });
+const GONE = registryOfWeb({
+  hash: HASH,
+  instances: [{ id: "web-2:42", connected_at: CONNECTED_AT, allow_execute: false }],
+});
 
 /** Opens the page by a direct link with the server connected and the snapshot of the registry sent. */
 async function openPage({

@@ -26,3 +26,8 @@ def result(value: object, *, request_id: int = 1) -> object:
 
 def error(code: int, message: str, *, request_id: int = 1) -> object:
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def operation_topic(instance: str, connected_at: str, operation_id: int = 1) -> object:
+    """The params of a subscription to an operation."""
+    return {"topic": {"kind": "operation", "instance": instance, "connected_at": connected_at, "id": operation_id}}

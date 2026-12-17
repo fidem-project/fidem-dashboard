@@ -1,5 +1,5 @@
 """The endpoint of agents: a fidem process connects, says hello, stays in the registry while it is connected and sends
-its metrics, and the server subscribes to its feed of operations.
+its metrics, and the server subscribes to its feed of operations and runs commands and queries on it.
 
 The protocol is declared in `fidem.ext.dashboard.protocol`. A message the agent of this major version never sends
 breaks the protocol, and the server closes the connection: the agent connects again with a delay.
@@ -18,11 +18,13 @@ from typing import Final, override
 from fidem.ext.dashboard.protocol import (
     GET_MANIFEST,
     HELLO,
+    INVALID_PARAMS,
     METRICS,
     OPERATION,
     OPERATIONS,
     SUBPROTOCOL,
     ErrorObject,
+    ExecuteParams,
     HelloParams,
     Manifest,
     Metrics,
@@ -34,15 +36,19 @@ from fidem.ext.dashboard.protocol import (
     SubscriptionParams,
 )
 from msgspec import ValidationError, convert
+from msgspec.json import encode
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from fidem_dashboard.execution import Executor
 from fidem_dashboard.jsonrpc import (
+    ConnectionEndedError,
     JsonRpcError,
     Message,
     ProtocolError,
     client_address,
     invalid_params,
     method_not_found,
+    parse,
     receive,
     request_of,
     send,
@@ -61,6 +67,10 @@ _logger = getLogger(__name__)
 
 _REPLACED_CODE: Final = 4000
 _REPLACED_REASON: Final = "replaced by a new connection"
+
+_MAX_REQUEST_SIZE: Final = 1024 * 1024
+"""The longest message an agent takes, in bytes, the default of `websockets`: a longer one makes the agent close the
+connection, and its metrics and subscriptions would stop with it."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,11 +95,13 @@ class AgentEndpoint:
         token: str,
         registry: Registry,
         operations: OperationsHub,
+        executor: Executor,
         timeouts: AgentTimeouts,
     ) -> None:
         self._authorization: bytes = f"Bearer {token}".encode()
         self._registry: Registry = registry
         self._operations: OperationsHub = operations
+        self._executor: Executor = executor
         self._timeouts: AgentTimeouts = timeouts
         self._connections: MutableMapping[Instance, WebSocket] = {}
         """The connections of the instances in the registry: a new connection closes the one it replaces."""
@@ -115,6 +127,7 @@ class AgentEndpoint:
             websocket,
             registry=self._registry,
             operations=self._operations,
+            executor=self._executor,
             connections=self._connections,
             timeouts=self._timeouts,
         )
@@ -140,12 +153,14 @@ class _AgentConnection(AgentLink):
         *,
         registry: Registry,
         operations: OperationsHub,
+        executor: Executor,
         connections: MutableMapping[Instance, WebSocket],
         timeouts: AgentTimeouts,
     ) -> None:
         self._websocket: WebSocket = websocket
         self._registry: Registry = registry
         self._operations: OperationsHub = operations
+        self._executor: Executor = executor
         self._connections: MutableMapping[Instance, WebSocket] = connections
         self._timeouts: AgentTimeouts = timeouts
         self._sending: Lock = Lock()
@@ -169,6 +184,7 @@ class _AgentConnection(AgentLink):
         replaced_websocket = None if replaced is None else self._connections[replaced]
         self._connections[instance] = self._websocket
         self._operations.connect(instance, self)
+        self._executor.connect(instance, self)
         try:
             await self._send(Response(jsonrpc="2.0", id=hello_id, result=None))
             _logger.info(
@@ -190,23 +206,27 @@ class _AgentConnection(AgentLink):
             # Before the connection closes on a protocol error: a closing connection must not stay in the registry.
             self._registry.remove(instance)
             self._operations.disconnect(instance)
+            self._executor.disconnect(instance)
             del self._connections[instance]
-            # The hub has ended the subscriptions of the connection, and their answers will not come.
             self._closed = True
-            self._requests.clear()
+            for on_answer in self._requests.values():
+                on_answer(ConnectionEndedError())
 
     @override
-    def request(self, method: str, params: SubscriptionParams, on_answer: OnAnswer) -> None:
-        request_id = next(self._request_ids)
-        self._requests[request_id] = on_answer
-        sending = create_task(
-            self._send_request(Request(jsonrpc="2.0", id=request_id, method=method, params=params)),
-            name=f"send {method} to the agent",
-        )
+    def request(self, method: str, params: SubscriptionParams | ExecuteParams, on_answer: OnAnswer) -> None:
+        request = Request(jsonrpc="2.0", id=next(self._request_ids), method=method, params=params)
+        size = len(encode(request))
+        if size > _MAX_REQUEST_SIZE:
+            raise JsonRpcError(
+                INVALID_PARAMS,
+                f"Invalid params: the request is {size} bytes, longer than {_MAX_REQUEST_SIZE}",
+            )
+        self._requests[request["id"]] = on_answer
+        sending = create_task(self._send_request(request), name=f"send {method} to the agent")
         self._sending_requests.add(sending)
         sending.add_done_callback(self._sending_requests.discard)
 
-    async def _send_request(self, request: Request[SubscriptionParams]) -> None:
+    async def _send_request(self, request: Request[SubscriptionParams | ExecuteParams]) -> None:
         async with self._sending:
             if self._closed:
                 return
@@ -263,30 +283,31 @@ class _AgentConnection(AgentLink):
             case {"method": method} if method == METRICS:
                 self._add_metrics(instance, message.get("params"))
             case {"method": method} if method == OPERATIONS:
-                operations = _parse(OPERATIONS, message.get("params"), Operations)
+                operations = parse(OPERATIONS, message.get("params"), Operations)
                 self._operations.add_operations(instance, operations)
             case {"method": method} if method == OPERATION:
-                self._operations.add_operation(instance, _parse(OPERATION, message.get("params"), Operation))
-            case {"id": int() | str() as request_id, "result": _}:
-                self._answered(request_id)(None)
+                self._operations.add_operation(instance, parse(OPERATION, message.get("params"), Operation))
+            case {"id": int() | str() as request_id, "result": result}:
+                self._answered(request_id, result)
             case {"id": int() | str() as request_id, "error": error_params}:
-                error = _parse("error", error_params, ErrorObject)
-                self._answered(request_id)(JsonRpcError(error["code"], error["message"]))
+                error = parse("error", error_params, ErrorObject)
+                self._answered(request_id, JsonRpcError(error["code"], error["message"], error.get("data")))
             case _:
                 await self._answer(message)
 
     def _add_metrics(self, instance: Instance, params: object) -> None:
         try:
-            self._registry.add_metrics(instance, _parse(METRICS, params, Metrics), received_at=datetime.now(UTC))
+            self._registry.add_metrics(instance, parse(METRICS, params, Metrics), received_at=datetime.now(UTC))
         except InvalidSnapshotError as error:
             raise ProtocolError(f"{METRICS}: {error}") from None
 
-    def _answered(self, request_id: RequestId) -> OnAnswer:
-        """The request the answer belongs to."""
-        on_answer = self._requests.pop(request_id, None)
+    def _answered(self, request_id: RequestId, answer: object) -> None:
+        on_answer = self._requests.get(request_id)
         if on_answer is None:
             raise ProtocolError(f"an answer with the unknown id {request_id!r}")
-        return on_answer
+        on_answer(answer)
+        # An answer that breaks the protocol leaves the request to the end of the connection.
+        del self._requests[request_id]
 
     async def _answer(self, message: Message) -> None:
         if message.get("method") == HELLO:
@@ -301,14 +322,6 @@ class _AgentConnection(AgentLink):
             await send(self._websocket, message)
 
 
-def _parse[T](method: str, params: object, model: type[T]) -> T:
-    """The params of a message of the agent, a message that does not fit breaks the protocol."""
-    try:
-        return convert(params, model)
-    except ValidationError as error:
-        raise ProtocolError(f"{method}: {error}") from None
-
-
 def _instance(hello: HelloParams) -> Instance:
     return Instance(
         id=hello["instance"],
@@ -316,6 +329,7 @@ def _instance(hello: HelloParams) -> Instance:
         version=hello["version"],
         role=hello["role"],
         manifest_hash=hello["manifest_hash"],
+        allow_execute=hello.get("allow_execute", False),
         connected_at=datetime.now(UTC),
     )
 

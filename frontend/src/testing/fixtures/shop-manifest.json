@@ -952,7 +952,30 @@
     {
       "name": "api_key",
       "type": "examples.shop.logic.ApiKey",
-      "doc": null
+      "doc": null,
+      "schema": {
+        "$ref": "#/$defs/ApiKey",
+        "$defs": {
+          "ApiKey": {
+            "title": "ApiKey",
+            "type": "object",
+            "properties": {
+              "raw": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["raw"]
+          }
+        }
+      },
+      "schema_error": null
     }
   ],
   "effects": [

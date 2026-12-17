@@ -1,4 +1,5 @@
-"""The endpoint of the frontend: snapshots of the registry, manifests, metrics and operations of instances.
+"""The endpoint of the frontend: snapshots of the registry, manifests, metrics and operations of instances, and the
+execution of commands and queries on them.
 
 The protocol is declared in `fidem_dashboard.protocol`. The reverse proxy authorizes the user by a cookie, and the
 server only checks that the page of the dashboard opened the connection: otherwise another site could open it on
@@ -6,7 +7,7 @@ behalf of the user.
 """
 
 from asyncio import Event, Lock, Task, create_task, wait
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import Awaitable, Callable, MutableMapping, MutableSet
 from contextlib import suppress
 from functools import partial
 from logging import getLogger
@@ -16,6 +17,7 @@ from msgspec import ValidationError, convert
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from fidem_dashboard import protocol
+from fidem_dashboard.execution import Executor
 from fidem_dashboard.jsonrpc import (
     JsonRpcError,
     Message,
@@ -46,9 +48,10 @@ type _Request = Callable[[], Awaitable[None]]
 class ApiEndpoint:
     """Serves the WebSocket connections of the frontend."""
 
-    def __init__(self, *, registry: Registry, operations: OperationsHub) -> None:
+    def __init__(self, *, registry: Registry, operations: OperationsHub, executor: Executor) -> None:
         self._registry: Registry = registry
         self._operations: OperationsHub = operations
+        self._executor: Executor = executor
 
     async def serve(self, websocket: WebSocket) -> None:
         if not _opened_by_dashboard(websocket):
@@ -63,7 +66,12 @@ class ApiEndpoint:
             return
         await websocket.accept()
         _logger.info("Connected the frontend from %s", client_address(websocket))
-        connection = _FrontendConnection(websocket, registry=self._registry, operations=self._operations)
+        connection = _FrontendConnection(
+            websocket,
+            registry=self._registry,
+            operations=self._operations,
+            executor=self._executor,
+        )
         await serve_connection(websocket, peer="frontend", connection=connection.serve())
 
 
@@ -86,13 +94,21 @@ class _FrontendConnection:
 
     The loop of requests and the task of notifications send through one lock, so their messages do not interleave.
     A subscription to an operation waits for the agent in a task of its own, so other requests do not wait for it,
-    and the next requests of its topic go after it.
+    and the next requests of its topic go after it. Each execution waits for the agent in a task of its own too.
     """
 
-    def __init__(self, websocket: WebSocket, *, registry: Registry, operations: OperationsHub) -> None:
+    def __init__(
+        self,
+        websocket: WebSocket,
+        *,
+        registry: Registry,
+        operations: OperationsHub,
+        executor: Executor,
+    ) -> None:
         self._websocket: WebSocket = websocket
         self._registry: Registry = registry
         self._operations: OperationsHub = operations
+        self._executor: Executor = executor
         self._sending: Lock = Lock()
         self._topics: set[protocol.Topic] = set()
         self._pending: dict[protocol.Topic, _Params] = {}
@@ -102,6 +118,8 @@ class _FrontendConnection:
         self._pending_changed: Event = Event()
         self._topic_requests: MutableMapping[protocol.Topic, Task[None]] = {}
         """The last request of each topic that runs in a task: the next request of the topic goes after it."""
+        self._tasks: MutableSet[Task[None]] = set()
+        """All the requests that run in tasks."""
 
     async def serve(self) -> None:
         sender = create_task(self._send_notifications(), name="send notifications to the frontend")
@@ -117,11 +135,11 @@ class _FrontendConnection:
         finally:
             # Before the connection closes on a protocol error: nothing is sent to a closed connection. The requests
             # stop first, so none of them subscribes after the subscriptions are gone.
-            requests = list(self._topic_requests.values())
-            for request in requests:
-                request.cancel()
-            if requests:
-                await wait(requests)
+            tasks = tuple(self._tasks)
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await wait(tasks)
             for topic in self._topics:
                 self._unlisten(topic)
             sender.cancel()
@@ -153,6 +171,9 @@ class _FrontendConnection:
                 await self._get_manifest(request_id, params)
             case protocol.GET_METRICS:
                 await self._get_metrics(request_id, params)
+            case protocol.EXECUTE:
+                execution = convert(params, protocol.InstanceExecuteParams)
+                self._start(partial(self._execute, request_id, execution))
             case _:
                 await self._send(method_not_found(request_id))
 
@@ -164,9 +185,17 @@ class _FrontendConnection:
             await request()
 
     def _run_in_task(self, topic: protocol.Topic, request: _Request) -> None:
-        task = create_task(_run_after(self._topic_requests.get(topic), request), name="answer the frontend")
+        task = self._start(request, after=self._topic_requests.get(topic))
         self._topic_requests[topic] = task
         task.add_done_callback(partial(self._forget_request, topic))
+
+    def _start(self, request: _Request, *, after: Task[None] | None = None) -> Task[None]:
+        # Eager, because a frontend that leaves right after its request cancels the task: an execution is at the agent by
+        # then, and the task would not even have started otherwise.
+        task = create_task(_run_after(after, request), name="answer the frontend", eager_start=True)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
 
     def _forget_request(self, topic: protocol.Topic, task: Task[None]) -> None:
         if self._topic_requests.get(topic) is task:
@@ -206,6 +235,14 @@ class _FrontendConnection:
             await self._send(error_response(request_id, protocol.INSTANCE_NOT_FOUND, "Instance not found"))
         else:
             await self._reply(request_id, window)
+
+    async def _execute(self, request_id: RequestId, params: protocol.InstanceExecuteParams) -> None:
+        try:
+            result = await self._executor.execute(params)
+        except JsonRpcError as error:
+            await self._send(error_response(request_id, error.code, error.message, error.data))
+        else:
+            await self._reply(request_id, result)
 
     def _listen(self, topic: protocol.Topic) -> None:
         """Subscribes to the topic and keeps its current state, if any, to send it."""

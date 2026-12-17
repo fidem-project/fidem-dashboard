@@ -9,13 +9,14 @@ from contextlib import suppress
 from logging import getLogger
 from typing import Any, Final
 
-from fidem.ext.dashboard.protocol import INVALID_PARAMS, METHOD_NOT_FOUND, ErrorResponse, RequestId
-from msgspec import DecodeError
+from fidem.ext.dashboard.protocol import INVALID_PARAMS, METHOD_NOT_FOUND, ErrorObject, ErrorResponse, RequestId
+from msgspec import DecodeError, ValidationError, convert
 from msgspec.json import decode, encode
 from starlette.status import WS_1002_PROTOCOL_ERROR
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 __all__ = [
+    "ConnectionEndedError",
     "JsonRpcError",
     "Message",
     "ProtocolError",
@@ -23,6 +24,7 @@ __all__ = [
     "error_response",
     "invalid_params",
     "method_not_found",
+    "parse",
     "receive",
     "request_of",
     "send",
@@ -47,10 +49,15 @@ class ProtocolError(Exception):
 class JsonRpcError(Exception):
     """An error object of JSON-RPC: the answer of the agent to a request of the server, or the answer of the server."""
 
-    def __init__(self, code: int, message: str) -> None:
+    def __init__(self, code: int, message: str, data: object = None) -> None:
         super().__init__(f"{code} {message}")
         self.code: Final = code
         self.message: Final = message
+        self.data: Final = data
+
+
+class ConnectionEndedError(Exception):
+    """The connection of the agent has ended before its answer."""
 
 
 async def serve_connection(websocket: WebSocket, *, peer: str, connection: Awaitable[None]) -> None:
@@ -104,8 +111,19 @@ def request_of(message: Message) -> tuple[RequestId, str] | None:
             raise ProtocolError("a message that is neither a request nor a notification")
 
 
-def error_response(request_id: RequestId | None, code: int, message: str) -> ErrorResponse:
-    return ErrorResponse(jsonrpc="2.0", id=request_id, error={"code": code, "message": message})
+def parse[T](method: str, value: object, model: type[T]) -> T:
+    """A part of a message of the agent, one that does not fit breaks the protocol."""
+    try:
+        return convert(value, model)
+    except ValidationError as error:
+        raise ProtocolError(f"{method}: {error}") from None
+
+
+def error_response(request_id: RequestId | None, code: int, message: str, data: object = None) -> ErrorResponse:
+    error = ErrorObject(code=code, message=message)
+    if data is not None:
+        error["data"] = data
+    return ErrorResponse(jsonrpc="2.0", id=request_id, error=error)
 
 
 def method_not_found(request_id: RequestId) -> ErrorResponse:

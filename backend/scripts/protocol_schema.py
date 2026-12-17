@@ -8,12 +8,13 @@ import json
 import sys
 from typing import Any, Final
 
-from fidem.ext.dashboard.protocol import ErrorObject, Manifest
+from fidem.ext.dashboard.protocol import ErrorObject, ExecuteResult, Manifest, OperationFailure
 from msgspec.json import schema_components
 
 from fidem_dashboard.protocol import (
     GetManifestParams,
     GetMetricsParams,
+    InstanceExecuteParams,
     InstanceMetrics,
     InstanceOperation,
     InstanceOperations,
@@ -26,9 +27,12 @@ _MODELS: Final = (
     SubscribeParams,
     GetManifestParams,
     GetMetricsParams,
+    InstanceExecuteParams,
     InstanceMetrics,
     InstanceOperations,
     InstanceOperation,
+    ExecuteResult,
+    OperationFailure,
     Manifest,
     ErrorObject,
 )

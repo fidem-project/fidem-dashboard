@@ -89,7 +89,7 @@ export function buildGuard(name: string, fields: Partial<Guard> = {}): Guard {
 }
 
 export function buildInput(name: string, fields: Partial<Input> = {}): Input {
-  return { name, type: "str", doc: null, ...fields };
+  return { name, type: "str", doc: null, schema: {}, schema_error: null, ...fields };
 }
 
 export function buildDependency(name: string, fields: Partial<Dependency> = {}): Dependency {

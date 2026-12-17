@@ -113,12 +113,17 @@ def run_agent(agent_url: str, monkeypatch: pytest.MonkeyPatch) -> RunAgent:
         version: str = VERSION,
         role: str = ROLE,
         definitions: Collection[Definition] = (),
+        allow_execute: bool = False,
     ) -> AsyncGenerator[Fidem]:
         fidem = Fidem(
             name=application,
             version=version,
             role=role,
-            definitions=[*definitions, instance(MsgspecSerializer()), DashboardAgent(url=agent_url, token=TOKEN)],
+            definitions=[
+                *definitions,
+                instance(MsgspecSerializer()),
+                DashboardAgent(url=agent_url, token=TOKEN, allow_execute=allow_execute),
+            ],
         )
         # The agent builds hello when `Fidem` starts, and the next agent of the test sets its own pid.
         monkeypatch.setattr(agent, "getpid", lambda: pid)

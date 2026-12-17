@@ -17,6 +17,7 @@ from fidem.ext.dashboard.protocol import (
     METRICS,
     OPERATION,
     OPERATIONS,
+    ExecuteParams,
     HelloParams,
     Manifest,
     Metrics,
@@ -35,7 +36,7 @@ from websockets.asyncio.client import ClientConnection
 from fidem_dashboard import protocol
 from fidem_dashboard.jsonrpc import JsonRpcError
 from fidem_dashboard.operations import AgentLink, OnAnswer
-from fidem_dashboard.registry import Instance
+from fidem_dashboard.registry import Instance, Registry
 
 TOKEN: Final = "secret"
 APPLICATION: Final = "wallets"
@@ -97,19 +98,33 @@ def role(name: str, *manifests: protocol.RoleManifest) -> protocol.Role:
     return protocol.Role(name=name, manifests=list(manifests))
 
 
-def manifest(manifest_hash: str, *instance_ids: str) -> protocol.RoleManifest:
+def manifest(manifest_hash: str, *instance_ids: str, allow_execute: bool = False) -> protocol.RoleManifest:
     """A group of instances, any connection time."""
     return protocol.RoleManifest(
         hash=manifest_hash,
-        instances=[protocol.Instance(id=instance_id, connected_at=ANY) for instance_id in instance_ids],
+        instances=[
+            protocol.Instance(id=instance_id, connected_at=ANY, allow_execute=allow_execute)
+            for instance_id in instance_ids
+        ],
     )
 
 
-def one_instance(fidem: Fidem, pid: int) -> protocol.Registry:
+def one_instance(fidem: Fidem, pid: int, *, allow_execute: bool = False) -> protocol.Registry:
     """The registry with the one agent of the test application."""
-    return snapshot(
-        application(APPLICATION, version(VERSION, role(ROLE, manifest(manifest_hash(fidem), instance_id(pid)))))
-    )
+    group = manifest(manifest_hash(fidem), instance_id(pid), allow_execute=allow_execute)
+    return snapshot(application(APPLICATION, version(VERSION, role(ROLE, group))))
+
+
+def connected_at(registry: Registry, instance: str) -> str:
+    """The time the instance connected, as the snapshot of the registry gives it to the frontend."""
+    for application in registry.snapshot()["applications"]:
+        for version in application["versions"]:
+            for role in version["roles"]:
+                for group in role["manifests"]:
+                    for listed in group["instances"]:
+                        if listed["id"] == instance:
+                            return listed["connected_at"]
+    raise AssertionError(f"no instance {instance} in the registry")
 
 
 # ── Metrics ───────────────────────────────────────────────
@@ -182,6 +197,7 @@ def fake_instance(*, role: str = ROLE) -> Instance:
         version=VERSION,
         role=role,
         manifest_hash="fake-hash",
+        allow_execute=False,
         connected_at=datetime.now(UTC),
     )
 
@@ -290,8 +306,8 @@ async def receive_request(client: ClientConnection, method: str) -> tuple[int, o
     return message["id"], message["params"]
 
 
-async def answer(client: ClientConnection, request_id: int) -> None:
-    await send(client, {"jsonrpc": "2.0", "id": request_id, "result": None})
+async def answer(client: ClientConnection, request_id: int, result: object = None) -> None:
+    await send(client, {"jsonrpc": "2.0", "id": request_id, "result": result})
 
 
 async def refuse(client: ClientConnection, request_id: int, code: int, message: str) -> None:
@@ -321,7 +337,8 @@ class FakeLink(AgentLink):
         self._requests: Queue[LinkRequest] = Queue()
 
     @override
-    def request(self, method: str, params: SubscriptionParams, on_answer: OnAnswer) -> None:
+    def request(self, method: str, params: SubscriptionParams | ExecuteParams, on_answer: OnAnswer) -> None:
+        assert "topic" in params, "the hub only subscribes"
         self._requests.put_nowait(LinkRequest(method, params["topic"], on_answer))
 
     async def next_request(self) -> LinkRequest:

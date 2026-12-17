@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ConnectionClosedError, RpcError, type ConnectionStatus } from "@/lib/rpc-client";
+import { ConnectionClosedError, RequestNotSentError, RpcError, type ConnectionStatus } from "@/lib/rpc-client";
 import { connectClient, type FakeSockets } from "@/testing/fake-socket";
 
 /** Drops the current socket and waits for the reconnection after `delayMs`. */
@@ -40,10 +40,26 @@ describe("RpcClient", () => {
 
       const request = client.request("get_manifest", { hash: "unknown" });
       const sent = sockets.last.lastRequest("get_manifest");
-      sockets.last.receive({ id: sent.id, error: { code: -32001, message: "Manifest not found" } });
+      sockets.last.receive({
+        id: sent.id,
+        error: { code: -32001, message: "Manifest not found", data: { hash: "a" } },
+      });
 
       await expect(request).rejects.toBeInstanceOf(RpcError);
-      await expect(request).rejects.toHaveProperty("code", -32001);
+      await expect(request).rejects.toMatchObject({ code: -32001, data: { hash: "a" } });
+    });
+
+    it("keeps a large integer of the result exact", async () => {
+      const { client, sockets } = connectClient();
+      sockets.last.open();
+
+      const request = client.request("execute", {});
+      sockets.last.receive({
+        id: sockets.last.lastRequest("execute").id,
+        result: { order: JSON.rawJSON("1234567890123456789") },
+      });
+
+      expect(JSON.stringify(await request)).toBe('{"order":1234567890123456789}');
     });
 
     it("passes the params of a notification to the listeners of its method only", () => {
@@ -70,14 +86,15 @@ describe("RpcClient", () => {
       sockets.last.drop();
 
       await expect(request).rejects.toBeInstanceOf(ConnectionClosedError);
+      await expect(request).rejects.not.toBeInstanceOf(RequestNotSentError);
     });
 
-    it("rejects a request made before the next connection opens", async () => {
+    it("rejects a request made before the next connection opens as not sent", async () => {
       const { client, sockets } = connectClient();
       sockets.last.open();
       sockets.last.drop();
 
-      await expect(client.request("subscribe", {})).rejects.toBeInstanceOf(ConnectionClosedError);
+      await expect(client.request("subscribe", {})).rejects.toBeInstanceOf(RequestNotSentError);
     });
 
     it("waits for the next connection in connected, and resolves it at once while connected", async () => {

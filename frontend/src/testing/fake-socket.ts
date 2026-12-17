@@ -1,5 +1,6 @@
 import { onTestFinished } from "vitest";
 
+import { parseExactJson } from "@/lib/exact-json";
 import { RpcClient, type Socket } from "@/lib/rpc-client";
 
 export interface SentRequest {
@@ -18,7 +19,7 @@ export class FakeSocket implements Socket {
 
   send(data: string): void {
     // The client sends only requests, and this fake is their only reader.
-    this.requests.push(JSON.parse(data) as SentRequest);
+    this.requests.push(parseExactJson(data) as SentRequest);
   }
 
   close(): void {
